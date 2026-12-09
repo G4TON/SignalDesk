@@ -48,6 +48,8 @@ interface SectionEvidenceProps {
   onRefreshReliability: () => void;
 }
 
+type EvidenceTab = "CLAIMS" | "DEBATE" | "SCENARIOS" | "AUDIT";
+
 export function SectionEvidence({
   instruments,
   selectedInstrumentId,
@@ -57,20 +59,18 @@ export function SectionEvidence({
   reliability,
   onRefreshReliability,
 }: SectionEvidenceProps) {
+  const [subTab, setSubTab] = useState<EvidenceTab>("CLAIMS");
   const [overview, setOverview] = useState<EvidenceOverviewResponse | null>(null);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
 
-  // Claim filters
   const [factualFilter, setFactualFilter] = useState<"" | FactualStatus>("");
   const [fakeFilter, setFakeFilter] = useState<"" | FakeDisputeStatus>("");
   const [securityFilter, setSecurityFilter] = useState<"" | SecurityStatus>("");
 
-  // Baseline forecast & multi-agent debate for selected instrument
   const [baselineForecast, setBaselineForecast] = useState<ForecastOut | null>(null);
   const [debateLoading, setDebateLoading] = useState(false);
 
-  // Claim submission form
   const [subContent, setSubContent] = useState("");
   const [subUrl, setSubUrl] = useState("");
   const [subPublisher, setSubPublisher] = useState("");
@@ -81,7 +81,6 @@ export function SectionEvidence({
     text: string;
   } | null>(null);
 
-  // Claim decision / verify inline controls
   const [userConfByClaim, setUserConfByClaim] = useState<Record<string, number>>({});
   const [actionBusyClaimId, setActionBusyClaimId] = useState<string | null>(null);
   const [claimActionFeedback, setClaimActionFeedback] = useState<Record<string, string>>({});
@@ -95,10 +94,8 @@ export function SectionEvidence({
   >("SUPPORTS");
   const [verifyConclusive, setVerifyConclusive] = useState(false);
 
-  // Two-stage confirmed-fake modal
   const [twoStageClaimId, setTwoStageClaimId] = useState<string | null>(null);
 
-  // Scenarios (Baseline vs Scenario comparison)
   const [scenarios, setScenarios] = useState<ScenarioOut[]>([]);
   const [selectedScenarioId, setSelectedScenarioId] = useState<string>("");
   const [scenarioForecast, setScenarioForecast] = useState<ForecastOut | null>(null);
@@ -111,19 +108,16 @@ export function SectionEvidence({
     text: string;
   } | null>(null);
 
-  // Market Shock form
-  const [shockName, setShockName] = useState("Supply / Margin Shock");
+  const [shockName, setShockName] = useState("Margin Pressure Shock");
   const [shockPricePct, setShockPricePct] = useState("-0.08");
   const [shockVolMult, setShockVolMult] = useState("1.5");
   const [shockSentDelta, setShockSentDelta] = useState("-0.20");
-  const [shockDesc, setShockDesc] = useState("Hypothetical downside macro shock test.");
+  const [shockDesc, setShockDesc] = useState("Hypothetical macro stress test.");
   const [withdrawReason, setWithdrawReason] = useState("");
 
-  // Audit trail & confirmation history
   const [auditHistory, setAuditHistory] = useState<AuditHistoryResponse | null>(null);
   const [auditError, setAuditError] = useState<string | null>(null);
 
-  // Outcome evaluation form (Reliability)
   const [evalPrice, setEvalPrice] = useState("");
   const [evalBench, setEvalBench] = useState("0.01");
   const [evalRealizedAt, setEvalRealizedAt] = useState("");
@@ -155,7 +149,7 @@ export function SectionEvidence({
       }
     } catch (err) {
       setError(
-        err instanceof ApiError ? err.message : "Failed to load research evidence overview.",
+        err instanceof ApiError ? err.message : "Failed to load research evidence.",
       );
     } finally {
       setLoading(false);
@@ -239,7 +233,7 @@ export function SectionEvidence({
       setBaselineForecast(fct);
     } catch (err) {
       setError(
-        err instanceof ApiError ? err.message : "Failed to run multi-agent baseline research.",
+        err instanceof ApiError ? err.message : "Failed to run 4-agent debate.",
       );
     } finally {
       setDebateLoading(false);
@@ -261,7 +255,7 @@ export function SectionEvidence({
       });
       setSubmitFeedback({
         kind: "info",
-        text: `Submitted ${res.claims.length} atomic claim(s). Quarantined/blocked fragments: ${res.quarantined_count}. ${res.confidentiality_warning}`,
+        text: `Added ${res.claims.length} claim(s) (Quarantined: ${res.quarantined_count}).`,
       });
       setSubContent("");
       setSubUrl("");
@@ -287,7 +281,7 @@ export function SectionEvidence({
       });
       setClaimActionFeedback((prev) => ({
         ...prev,
-        [claim.claim_id]: `Recorded ${res.action} (User Confidence ${formatPct(res.user_confidence, 0)}, Independent Evidence ${formatPct(res.evidence_confidence, 0)}). Baseline excluded: ${res.baseline_excluded ? "Yes" : "No"}.`,
+        [claim.claim_id]: `Saved ${res.action} (${formatPct(res.user_confidence, 0)} user confidence · Baseline unaffected).`,
       }));
       await loadEvidenceAndDebate();
     } catch (err) {
@@ -306,7 +300,7 @@ export function SectionEvidence({
       await api.recheckClaim(claimId);
       setClaimActionFeedback((prev) => ({
         ...prev,
-        [claimId]: "Claim re-evaluated against attached evidence.",
+        [claimId]: "Claim re-verified against attached evidence.",
       }));
       await loadEvidenceAndDebate();
     } catch (err) {
@@ -337,13 +331,13 @@ export function SectionEvidence({
       setVerifyConclusive(false);
       setClaimActionFeedback((prev) => ({
         ...prev,
-        [claimId]: "Evidence attached and claim verification status updated.",
+        [claimId]: "Evidence attached and statuses updated.",
       }));
       await loadEvidenceAndDebate();
     } catch (err) {
       setClaimActionFeedback((prev) => ({
         ...prev,
-        [claimId]: err instanceof ApiError ? err.message : "Verification request failed.",
+        [claimId]: err instanceof ApiError ? err.message : "Verification failed.",
       }));
     } finally {
       setActionBusyClaimId(null);
@@ -375,7 +369,7 @@ export function SectionEvidence({
       setScenarioNotes("");
       setScenarioFeedback({
         kind: "info",
-        text: `Created isolated Scenario "${scen.name}" anchored to Baseline ${baselineForecast.forecast_id}.`,
+        text: `Created isolated Scenario "${scen.name}".`,
       });
       await loadScenarios();
       setSelectedScenarioId(scen.scenario_id);
@@ -405,7 +399,7 @@ export function SectionEvidence({
       setScenarioForecast(fct);
       setScenarioFeedback({
         kind: "info",
-        text: `Applied Market Shock "${shockName}" strictly inside Scenario scope. Baseline forecast remains untouched.`,
+        text: `Applied shock "${shockName}" to Scenario only (Baseline untouched).`,
       });
       await loadScenarios();
     } catch (err) {
@@ -430,13 +424,13 @@ export function SectionEvidence({
       setWithdrawReason("");
       setScenarioFeedback({
         kind: "info",
-        text: "Scenario assumption withdrawn and scenario invalidated. Historical records remain in audit trail.",
+        text: "Scenario assumption withdrawn and scenario invalidated.",
       });
       await loadScenarios();
     } catch (err) {
       setScenarioFeedback({
         kind: "error",
-        text: err instanceof ApiError ? err.message : "Failed to withdraw scenario assumption.",
+        text: err instanceof ApiError ? err.message : "Failed to withdraw assumption.",
       });
     } finally {
       setScenarioBusy(false);
@@ -465,11 +459,11 @@ export function SectionEvidence({
         realized_at: evalRealizedAt || new Date().toISOString(),
       });
       setEvalFeedback(
-        `Outcome recorded. Evaluated forecasts: ${res.evaluated_forecasts}, Drift score: ${res.drift_score.toFixed(3)}, Signals suspended: ${res.signals_suspended ? "YES" : "NO"}.`,
+        `Evaluated ${res.evaluated_forecasts} outcome(s) · Drift ${res.drift_score.toFixed(3)} · Signals suspended: ${res.signals_suspended ? "YES" : "NO"}`,
       );
       onRefreshReliability();
     } catch (err) {
-      setEvalFeedback(err instanceof ApiError ? err.message : "Evaluation rejected by backend.");
+      setEvalFeedback(err instanceof ApiError ? err.message : "Evaluation rejected.");
     }
   }
 
@@ -487,27 +481,27 @@ export function SectionEvidence({
 
   return (
     <section className="stack-md" aria-labelledby="evidence-heading">
-      {/* Instrument Selection & Overview Header */}
+      {/* Header & Stock Selector */}
       <div className="panel stack-md">
         <div className="split-row">
           <div>
             <h2 id="evidence-heading" className="section-title">
-              Research, Claim Verification &amp; Baseline vs. Scenario Transparency
+              Research &amp; Evidence
             </h2>
-            <p className="muted" style={{ margin: "4px 0 0" }}>
-              Inspect atomic claims, three independent verification axes (Factual, Fake/Dispute,
-              Security), four-agent debate, and isolated hypothetical scenarios.
+            <p className="small muted" style={{ margin: "2px 0 0" }}>
+              See verified facts, spot rumors or prompt injections, and test what-if scenarios
+              separately from baseline data.
             </p>
           </div>
           <button type="button" className="btn btn-sm" onClick={() => void loadEvidenceAndDebate()}>
             <RefreshCw size={13} aria-hidden="true" />
-            Refresh Evidence
+            Refresh
           </button>
         </div>
 
-        <div className="inline-form">
+        <div className="split-row">
           <div className="field" style={{ minWidth: 260 }}>
-            <label htmlFor="ev-instrument">Company / Instrument</label>
+            <label htmlFor="ev-instrument">Select Stock</label>
             <select
               id="ev-instrument"
               className="select"
@@ -522,1179 +516,1179 @@ export function SectionEvidence({
             </select>
           </div>
 
-          <div className="field" style={{ minWidth: 150 }}>
-            <label htmlFor="ev-factual-filter">Factual Status</label>
-            <select
-              id="ev-factual-filter"
-              className="select"
-              value={factualFilter}
-              onChange={(e) => setFactualFilter(e.target.value as "" | FactualStatus)}
-            >
-              <option value="">All Factual</option>
-              <option value="VERIFIED">VERIFIED</option>
-              <option value="CONTRADICTED">CONTRADICTED</option>
-              <option value="UNVERIFIED">UNVERIFIED</option>
-              <option value="USER_CONFIRMED">USER_CONFIRMED</option>
-            </select>
-          </div>
-
-          <div className="field" style={{ minWidth: 160 }}>
-            <label htmlFor="ev-fake-filter">Fake / Dispute Status</label>
-            <select
-              id="ev-fake-filter"
-              className="select"
-              value={fakeFilter}
-              onChange={(e) => setFakeFilter(e.target.value as "" | FakeDisputeStatus)}
-            >
-              <option value="">All Fake/Dispute</option>
-              <option value="NONE">NONE</option>
-              <option value="OFFICIALLY_DENIED">OFFICIALLY_DENIED</option>
-              <option value="DISPUTED">DISPUTED</option>
-              <option value="CONFIRMED_FALSE">CONFIRMED_FALSE</option>
-            </select>
-          </div>
-
-          <div className="field" style={{ minWidth: 160 }}>
-            <label htmlFor="ev-sec-filter">Security Status</label>
-            <select
-              id="ev-sec-filter"
-              className="select"
-              value={securityFilter}
-              onChange={(e) => setSecurityFilter(e.target.value as "" | SecurityStatus)}
-            >
-              <option value="">All Security</option>
-              <option value="CLEAN">CLEAN</option>
-              <option value="INJECTION_DETECTED">INJECTION_DETECTED</option>
-              <option value="QUARANTINED">QUARANTINED</option>
-              <option value="BLOCKED">BLOCKED</option>
-            </select>
-          </div>
+          {overview ? (
+            <div className="row-wrap">
+              <span className="badge badge-info mono">{overview.claims.length} Claim(s)</span>
+              <span className="badge badge-positive mono">
+                {overview.independent_sources_count} Independent Source(s)
+              </span>
+              <span className="badge badge-warning mono">
+                {overview.syndicated_copies_count} Syndicated Copy(ies)
+              </span>
+            </div>
+          ) : null}
         </div>
 
-        {overview ? (
-          <div className="metrics-grid">
-            <div className="metric-tile">
-              <div className="metric-label">Visible Claims</div>
-              <div className="metric-value mono">{overview.claims.length}</div>
-            </div>
-            <div className="metric-tile">
-              <div className="metric-label">Independent Origin Sources</div>
-              <div className="metric-value mono text-positive">
-                {overview.independent_sources_count}
-              </div>
-            </div>
-            <div className="metric-tile">
-              <div className="metric-label">Syndicated Copies Detected</div>
-              <div className="metric-value mono text-warning">
-                {overview.syndicated_copies_count}
-              </div>
-            </div>
-            <div className="metric-tile">
-              <div className="metric-label">Retrieved At</div>
-              <div className="metric-value small mono">
-                {formatTimestampIst(overview.retrieved_at)}
-              </div>
-            </div>
-          </div>
-        ) : null}
+        {/* Sub-navigation to eliminate vertical clutter */}
+        <div className="subtabs" role="tablist" aria-label="Research Views">
+          <button
+            type="button"
+            role="tab"
+            className="subtab"
+            aria-selected={subTab === "CLAIMS"}
+            onClick={() => setSubTab("CLAIMS")}
+          >
+            Claims &amp; Verification ({filteredClaims.length})
+          </button>
+          <button
+            type="button"
+            role="tab"
+            className="subtab"
+            aria-selected={subTab === "DEBATE"}
+            onClick={() => setSubTab("DEBATE")}
+          >
+            AI Debate (Bull / Bear / Risk / Judge)
+          </button>
+          <button
+            type="button"
+            role="tab"
+            className="subtab"
+            aria-selected={subTab === "SCENARIOS"}
+            onClick={() => setSubTab("SCENARIOS")}
+          >
+            Baseline vs. What-If Scenario
+          </button>
+          <button
+            type="button"
+            role="tab"
+            className="subtab"
+            aria-selected={subTab === "AUDIT"}
+            onClick={() => setSubTab("AUDIT")}
+          >
+            Confirmation History &amp; Audit
+          </button>
+        </div>
       </div>
 
       {error ? (
         <ErrorBanner title="Evidence Load Error" message={error} onRetry={loadEvidenceAndDebate} />
       ) : null}
 
-      {/* Claims List with 3-Axis Independent Classifications */}
-      {loading ? (
-        <LoadingPanel label="Loading verified disclosures, claims, and source evidence..." />
-      ) : filteredClaims.length === 0 ? (
-        <EmptyStatePanel
-          title="No claims match the selected filters"
-          description="Clear one of the status filters above or submit a claim/document below to analyze."
-        />
-      ) : (
+      {/* SUBTAB 1: CLAIMS & VERIFICATION */}
+      {subTab === "CLAIMS" ? (
         <div className="stack-md">
-          {filteredClaims.map((claim) => {
-            const isUnverified =
-              claim.factual_status === "UNVERIFIED" &&
-              claim.fake_dispute_status !== "CONFIRMED_FALSE";
-            const needsTwoStage =
-              claim.fake_dispute_status === "CONFIRMED_FALSE" ||
-              claim.fake_dispute_status === "DISPUTED" ||
-              claim.fake_dispute_status === "OFFICIALLY_DENIED" ||
-              claim.factual_status === "CONTRADICTED";
-            const userConf = userConfByClaim[claim.claim_id] ?? claim.user_confidence ?? 0.6;
-            const busy = actionBusyClaimId === claim.claim_id;
-            const feedback = claimActionFeedback[claim.claim_id];
+          <div className="inline-form">
+            <div className="field" style={{ minWidth: 150 }}>
+              <label htmlFor="ev-factual-filter">Factual</label>
+              <select
+                id="ev-factual-filter"
+                className="select"
+                value={factualFilter}
+                onChange={(e) => setFactualFilter(e.target.value as "" | FactualStatus)}
+              >
+                <option value="">All Factual</option>
+                <option value="VERIFIED">VERIFIED</option>
+                <option value="CONTRADICTED">CONTRADICTED</option>
+                <option value="UNVERIFIED">UNVERIFIED</option>
+                <option value="USER_CONFIRMED">USER_CONFIRMED</option>
+              </select>
+            </div>
+            <div className="field" style={{ minWidth: 155 }}>
+              <label htmlFor="ev-fake-filter">Fake / Dispute</label>
+              <select
+                id="ev-fake-filter"
+                className="select"
+                value={fakeFilter}
+                onChange={(e) => setFakeFilter(e.target.value as "" | FakeDisputeStatus)}
+              >
+                <option value="">All Fake/Dispute</option>
+                <option value="NONE">NONE</option>
+                <option value="OFFICIALLY_DENIED">OFFICIALLY_DENIED</option>
+                <option value="DISPUTED">DISPUTED</option>
+                <option value="CONFIRMED_FALSE">CONFIRMED_FALSE</option>
+              </select>
+            </div>
+            <div className="field" style={{ minWidth: 155 }}>
+              <label htmlFor="ev-sec-filter">Security</label>
+              <select
+                id="ev-sec-filter"
+                className="select"
+                value={securityFilter}
+                onChange={(e) => setSecurityFilter(e.target.value as "" | SecurityStatus)}
+              >
+                <option value="">All Security</option>
+                <option value="CLEAN">CLEAN</option>
+                <option value="INJECTION_DETECTED">INJECTION_DETECTED</option>
+                <option value="QUARANTINED">QUARANTINED</option>
+                <option value="BLOCKED">BLOCKED</option>
+              </select>
+            </div>
+          </div>
 
-            return (
-              <article key={claim.claim_id} className="panel stack-md">
-                {/* 3 Independent Classifications — Never Combined */}
-                <div className="split-row">
-                  <div className="row-wrap" aria-label="Three independent claim classifications">
-                    <FactualStatusBadge status={claim.factual_status} />
-                    <FakeDisputeBadge status={claim.fake_dispute_status} />
-                    <SecurityStatusBadge status={claim.security_status} />
-                  </div>
-                  <span className="small muted mono">
-                    Claim v{claim.version} · {claim.independent_source_count} independent /{" "}
-                    {claim.total_source_count} total source(s)
-                  </span>
-                </div>
+          {loading ? (
+            <LoadingPanel label="Loading verified claims..." />
+          ) : filteredClaims.length === 0 ? (
+            <EmptyStatePanel
+              title="No matching claims"
+              description="Clear filters or submit a claim below."
+            />
+          ) : (
+            <div className="stack-md">
+              {filteredClaims.map((claim) => {
+                const isUnverified =
+                  claim.factual_status === "UNVERIFIED" &&
+                  claim.fake_dispute_status !== "CONFIRMED_FALSE";
+                const needsTwoStage =
+                  claim.fake_dispute_status === "CONFIRMED_FALSE" ||
+                  claim.fake_dispute_status === "DISPUTED" ||
+                  claim.fake_dispute_status === "OFFICIALLY_DENIED" ||
+                  claim.factual_status === "CONTRADICTED";
+                const userConf = userConfByClaim[claim.claim_id] ?? claim.user_confidence ?? 0.6;
+                const busy = actionBusyClaimId === claim.claim_id;
+                const feedback = claimActionFeedback[claim.claim_id];
 
-                {/* Claim text */}
-                <div style={{ fontSize: 15, fontWeight: 500 }}>
-                  {sanitizeDisplayText(claim.claim_text)}
-                </div>
+                return (
+                  <article key={claim.claim_id} className="panel stack-md">
+                    {/* 3 Independent Status Pills */}
+                    <div className="split-row">
+                      <div className="row-wrap" aria-label="Three independent claim classifications">
+                        <FactualStatusBadge status={claim.factual_status} />
+                        <FakeDisputeBadge status={claim.fake_dispute_status} />
+                        <SecurityStatusBadge status={claim.security_status} />
+                      </div>
+                      <span className="small muted mono">
+                        {claim.independent_source_count} independent / {claim.total_source_count}{" "}
+                        total source(s)
+                      </span>
+                    </div>
 
-                {/* Security Isolation Notice kept separate from factual content */}
-                {claim.security_status !== "CLEAN" || claim.security_notes ? (
-                  <div className="banner banner-warning small">
-                    <ShieldAlert size={16} className="text-warning" aria-hidden="true" />
-                    <div>
-                      <strong>Security Isolation Notice ({claim.security_status}):</strong>{" "}
-                      {sanitizeDisplayText(
-                        claim.security_notes ??
-                          "Prompt-injection or untrusted directive was detected and stripped without hiding genuine factual content.",
-                      )}
+                    <div style={{ fontSize: 15, fontWeight: 500 }}>
+                      {sanitizeDisplayText(claim.claim_text)}
                     </div>
-                  </div>
-                ) : null}
 
-                {/* Contradiction / Official denial clarification */}
-                {claim.contradiction_reason ? (
-                  <div className="banner banner-danger small">
-                    <AlertTriangle size={16} className="text-negative" aria-hidden="true" />
-                    <div>
-                      <strong>Contradiction / Dispute Detail:</strong>{" "}
-                      {sanitizeDisplayText(claim.contradiction_reason)}
-                      {claim.fake_dispute_status === "OFFICIALLY_DENIED"
-                        ? " (Note: Official denial alone does not establish conclusive falsity unless independent evidence proves it.)"
-                        : ""}
-                    </div>
-                  </div>
-                ) : null}
-
-                {/* Confidence Separation & Timestamps */}
-                <div className="metrics-grid">
-                  <div className="metric-tile">
-                    <div className="metric-label">Independent Evidence Confidence</div>
-                    <div className="metric-value mono">
-                      {formatPct(claim.evidence_confidence, 0)}
-                    </div>
-                  </div>
-                  <div className="metric-tile">
-                    <div className="metric-label">User Confidence (Scenario Only)</div>
-                    <div className="metric-value mono text-scenario">
-                      {claim.user_confidence !== null
-                        ? formatPct(claim.user_confidence, 0)
-                        : "Not set"}
-                    </div>
-                  </div>
-                  <div className="metric-tile">
-                    <div className="metric-label">Publication Date</div>
-                    <div className="metric-value small mono">
-                      {formatTimestampIst(claim.published_at)}
-                    </div>
-                  </div>
-                  <div className="metric-tile">
-                    <div className="metric-label">Event Date</div>
-                    <div className="metric-value small mono">
-                      {claim.event_time ? formatTimestampIst(claim.event_time) : "Not specified"}
-                    </div>
-                  </div>
-                  <div className="metric-tile">
-                    <div className="metric-label">Collection Timestamp</div>
-                    <div className="metric-value small mono">
-                      {formatTimestampIst(claim.fetched_at)}
-                    </div>
-                  </div>
-                </div>
-
-                {/* Unverified Claim Actions (Section 7) */}
-                {isUnverified ? (
-                  <div className="panel-elevated stack-sm">
-                    <div className="row-wrap">
-                      <AlertTriangle size={15} className="text-warning" aria-hidden="true" />
-                      <strong>No reliable supporting source was found.</strong>
-                    </div>
-                    <div className="small muted">
-                      User-confirmed information belongs in the isolated Scenario engine only and
-                      will never be displayed as independently verified or included in Baseline
-                      forecasts.
-                    </div>
-                    {user ? (
+                    {/* Visual Confidence Bars (Evidence vs User kept separate) */}
+                    <div className="grid-2">
                       <div className="stack-sm">
-                        <div className="row-wrap small">
-                          <label htmlFor={`conf-${claim.claim_id}`}>
-                            User Confidence ({Math.round(userConf * 100)}%):
-                          </label>
-                          <input
-                            id={`conf-${claim.claim_id}`}
-                            type="range"
-                            min="0"
-                            max="1"
-                            step="0.05"
-                            value={userConf}
-                            onChange={(e) =>
-                              setUserConfByClaim((prev) => ({
-                                ...prev,
-                                [claim.claim_id]: Number(e.target.value),
-                              }))
-                            }
+                        <div className="split-row small">
+                          <span className="muted">Independent Evidence Confidence</span>
+                          <strong className="mono">{formatPct(claim.evidence_confidence, 0)}</strong>
+                        </div>
+                        <div className="conf-bar-track">
+                          <div
+                            className="conf-bar-fill"
+                            style={{
+                              width: `${Math.round(claim.evidence_confidence * 100)}%`,
+                              background: "var(--positive)",
+                            }}
                           />
                         </div>
-                        <div className="row-wrap">
-                          <button
-                            type="button"
-                            className="btn btn-sm"
-                            disabled={busy}
-                            onClick={() => void handleUserDecision(claim, "RECHECK_LATER")}
-                          >
-                            Check again later
-                          </button>
-                          <button
-                            type="button"
-                            className="btn btn-sm btn-warning"
-                            disabled={busy}
-                            onClick={() => void handleUserDecision(claim, "CONFIRM_ASSUMPTION")}
-                          >
-                            I confirm this information myself
-                          </button>
-                          <button
-                            type="button"
-                            className="btn btn-sm btn-primary"
-                            disabled={busy}
-                            onClick={() => void handleUserDecision(claim, "USE_HYPOTHETICALLY")}
-                          >
-                            Use as a hypothetical
-                          </button>
-                          <button
-                            type="button"
-                            className="btn btn-sm"
-                            disabled={busy}
-                            onClick={() => void handleUserDecision(claim, "IGNORE")}
-                          >
-                            Ignore
-                          </button>
-                        </div>
                       </div>
-                    ) : (
-                      <div>
-                        <button type="button" className="btn btn-sm" onClick={onOpenAuth}>
-                          Sign in to record user decision
-                        </button>
-                      </div>
-                    )}
-                  </div>
-                ) : null}
-
-                {/* Confirmed-Fake / Disputed Two-Stage Confirmation Trigger (Section 6) */}
-                {needsTwoStage ? (
-                  <div className="row-wrap">
-                    {user ? (
-                      <button
-                        type="button"
-                        className="btn btn-sm btn-danger"
-                        onClick={() => setTwoStageClaimId(claim.claim_id)}
-                      >
-                        <ShieldAlert size={14} aria-hidden="true" />
-                        Review &amp; Two-Stage Confirm for Hypothetical Scenario
-                      </button>
-                    ) : (
-                      <button type="button" className="btn btn-sm" onClick={onOpenAuth}>
-                        Sign in for Two-Stage Confirmation Review
-                      </button>
-                    )}
-                  </div>
-                ) : null}
-
-                {feedback ? (
-                  <div className="banner banner-info small" role="status">
-                    {feedback}
-                  </div>
-                ) : null}
-
-                {/* Expandable Evidence Passages & Verification Tools */}
-                <details className="accordion">
-                  <summary>
-                    <span>
-                      Source Evidence Passages &amp; Verification Tools ({claim.evidences.length})
-                    </span>
-                    <span className="small muted">Expand evidence details</span>
-                  </summary>
-                  <div className="accordion-body stack-md">
-                    {claim.evidences.length === 0 ? (
-                      <div className="small muted">
-                        No source evidence passages attached yet.
-                      </div>
-                    ) : (
-                      claim.evidences.map((ev) => {
-                        const safeHref = sanitizeSafeUrl(ev.source_url);
-                        return (
-                          <div key={ev.evidence_id} className="panel stack-sm small">
-                            <div className="split-row">
-                              <div className="row-wrap">
-                                <strong>{sanitizeDisplayText(ev.publisher_identity)}</strong>
-                                <span
-                                  className={`badge ${ev.is_independent_source ? "badge-positive" : "badge-warning"}`}
-                                >
-                                  {ev.is_independent_source
-                                    ? "Independent Source"
-                                    : "Syndicated Copy"}
-                                </span>
-                                <span className="badge badge-neutral">{ev.stance}</span>
-                              </div>
-                              {safeHref ? (
-                                <a href={safeHref} target="_blank" rel="noopener noreferrer">
-                                  Original Source <ExternalLink size={11} aria-hidden="true" />
-                                </a>
-                              ) : (
-                                <span className="muted">Invalid/unsafe URL blocked</span>
-                              )}
-                            </div>
-                            <div>&ldquo;{sanitizeDisplayText(ev.exact_passage)}&rdquo;</div>
-                            <div className="row-wrap muted mono">
-                              <span>Published: {formatTimestampIst(ev.published_at)}</span>
-                              <span>· Collected: {formatTimestampIst(ev.fetched_at)}</span>
-                            </div>
-                          </div>
-                        );
-                      })
-                    )}
-
-                    {user ? (
                       <div className="stack-sm">
-                        <div className="row-wrap">
-                          <button
-                            type="button"
-                            className="btn btn-sm"
-                            disabled={busy}
-                            onClick={() => void handleRecheckClaim(claim.claim_id)}
-                          >
-                            <RefreshCw size={12} aria-hidden="true" />
-                            Recheck Claim
-                          </button>
-                          <button
-                            type="button"
-                            className="btn btn-sm"
-                            onClick={() =>
-                              setVerifyTargetClaimId((prev) =>
-                                prev === claim.claim_id ? null : claim.claim_id,
-                              )
-                            }
-                          >
-                            Attach Verification Evidence
-                          </button>
+                        <div className="split-row small">
+                          <span className="muted">User Confidence (Scenario Only)</span>
+                          <strong className="mono text-scenario">
+                            {claim.user_confidence !== null
+                              ? formatPct(claim.user_confidence, 0)
+                              : "Not set"}
+                          </strong>
                         </div>
+                        <div className="conf-bar-track">
+                          <div
+                            className="conf-bar-fill"
+                            style={{
+                              width: `${Math.round((claim.user_confidence ?? 0) * 100)}%`,
+                              background: "var(--scenario)",
+                            }}
+                          />
+                        </div>
+                      </div>
+                    </div>
 
-                        {verifyTargetClaimId === claim.claim_id ? (
-                          <form
-                            className="panel stack-sm"
-                            onSubmit={(e) => void handleVerifyClaim(e, claim.claim_id)}
-                          >
-                            <div className="grid-2">
-                              <div className="field">
-                                <label htmlFor={`vp-pub-${claim.claim_id}`}>Publisher Name</label>
-                                <input
-                                  id={`vp-pub-${claim.claim_id}`}
-                                  className="input"
-                                  value={verifyPublisher}
-                                  onChange={(e) => setVerifyPublisher(e.target.value)}
-                                  placeholder="NSE Corporate Filings"
-                                />
-                              </div>
-                              <div className="field">
-                                <label htmlFor={`vp-url-${claim.claim_id}`}>Source URL</label>
-                                <input
-                                  id={`vp-url-${claim.claim_id}`}
-                                  className="input"
-                                  value={verifyUrl}
-                                  onChange={(e) => setVerifyUrl(e.target.value)}
-                                  placeholder="https://www.nseindia.com/..."
-                                />
-                              </div>
-                            </div>
-                            <div className="grid-2">
-                              <div className="field">
-                                <label htmlFor={`vp-stance-${claim.claim_id}`}>Evidence Stance</label>
-                                <select
-                                  id={`vp-stance-${claim.claim_id}`}
-                                  className="select"
-                                  value={verifyStance}
-                                  onChange={(e) =>
-                                    setVerifyStance(
-                                      e.target.value as
-                                        | "SUPPORTS"
-                                        | "CONTRADICTS"
-                                        | "OFFICIAL_DENIAL"
-                                        | "DISPUTED",
-                                    )
-                                  }
-                                >
-                                  <option value="SUPPORTS">SUPPORTS</option>
-                                  <option value="CONTRADICTS">CONTRADICTS</option>
-                                  <option value="OFFICIAL_DENIAL">OFFICIAL_DENIAL</option>
-                                  <option value="DISPUTED">DISPUTED</option>
-                                </select>
-                              </div>
-                              <label className="row-wrap" style={{ alignSelf: "end", cursor: "pointer" }}>
-                                <input
-                                  type="checkbox"
-                                  checked={verifyConclusive}
-                                  onChange={(e) => setVerifyConclusive(e.target.checked)}
-                                />
-                                <span className="small">Conclusive falsity proven</span>
+                    {claim.security_status !== "CLEAN" || claim.security_notes ? (
+                      <div className="banner banner-warning small">
+                        <ShieldAlert size={15} className="text-warning" aria-hidden="true" />
+                        <span>
+                          <strong>Security ({claim.security_status}):</strong>{" "}
+                          {sanitizeDisplayText(
+                            claim.security_notes ??
+                              "Hidden instructions stripped while preserving factual text.",
+                          )}
+                        </span>
+                      </div>
+                    ) : null}
+
+                    {claim.contradiction_reason ? (
+                      <div className="banner banner-danger small">
+                        <AlertTriangle size={15} className="text-negative" aria-hidden="true" />
+                        <span>
+                          {sanitizeDisplayText(claim.contradiction_reason)}
+                          {claim.fake_dispute_status === "OFFICIALLY_DENIED"
+                            ? " (Official denial alone is not conclusive proof.)"
+                            : ""}
+                        </span>
+                      </div>
+                    ) : null}
+
+                    {isUnverified ? (
+                      <div className="panel-elevated stack-sm">
+                        <div className="row-wrap small">
+                          <AlertTriangle size={14} className="text-warning" aria-hidden="true" />
+                          <strong>No reliable supporting source was found.</strong>
+                          <span className="muted">
+                            (User-confirmed items apply to Scenarios only.)
+                          </span>
+                        </div>
+                        {user ? (
+                          <div className="stack-sm">
+                            <div className="row-wrap small">
+                              <label htmlFor={`conf-${claim.claim_id}`}>
+                                Your Confidence ({Math.round(userConf * 100)}%):
                               </label>
-                            </div>
-                            <div className="field">
-                              <label htmlFor={`vp-passage-${claim.claim_id}`}>
-                                Exact Evidence Passage
-                              </label>
-                              <textarea
-                                id={`vp-passage-${claim.claim_id}`}
-                                className="textarea"
-                                required
-                                minLength={5}
-                                value={verifyPassage}
-                                onChange={(e) => setVerifyPassage(e.target.value)}
+                              <input
+                                id={`conf-${claim.claim_id}`}
+                                type="range"
+                                min="0"
+                                max="1"
+                                step="0.05"
+                                value={userConf}
+                                onChange={(e) =>
+                                  setUserConfByClaim((prev) => ({
+                                    ...prev,
+                                    [claim.claim_id]: Number(e.target.value),
+                                  }))
+                                }
                               />
                             </div>
-                            <div>
-                              <button type="submit" className="btn btn-primary btn-sm" disabled={busy}>
-                                Submit Evidence &amp; Re-Verify
+                            <div className="row-wrap">
+                              <button
+                                type="button"
+                                className="btn btn-sm"
+                                disabled={busy}
+                                onClick={() => void handleUserDecision(claim, "RECHECK_LATER")}
+                              >
+                                Check again later
+                              </button>
+                              <button
+                                type="button"
+                                className="btn btn-sm btn-warning"
+                                disabled={busy}
+                                onClick={() => void handleUserDecision(claim, "CONFIRM_ASSUMPTION")}
+                              >
+                                I confirm this information myself
+                              </button>
+                              <button
+                                type="button"
+                                className="btn btn-sm btn-primary"
+                                disabled={busy}
+                                onClick={() => void handleUserDecision(claim, "USE_HYPOTHETICALLY")}
+                              >
+                                Use as a hypothetical
+                              </button>
+                              <button
+                                type="button"
+                                className="btn btn-sm"
+                                disabled={busy}
+                                onClick={() => void handleUserDecision(claim, "IGNORE")}
+                              >
+                                Ignore
                               </button>
                             </div>
-                          </form>
+                          </div>
+                        ) : (
+                          <div>
+                            <button type="button" className="btn btn-sm" onClick={onOpenAuth}>
+                              Sign in to choose action
+                            </button>
+                          </div>
+                        )}
+                      </div>
+                    ) : null}
+
+                    {needsTwoStage ? (
+                      <div>
+                        {user ? (
+                          <button
+                            type="button"
+                            className="btn btn-sm btn-danger"
+                            onClick={() => setTwoStageClaimId(claim.claim_id)}
+                          >
+                            <ShieldAlert size={14} aria-hidden="true" />
+                            Review &amp; Two-Stage Confirm for Hypothetical Scenario
+                          </button>
+                        ) : (
+                          <button type="button" className="btn btn-sm" onClick={onOpenAuth}>
+                            Sign in for Two-Stage Review
+                          </button>
+                        )}
+                      </div>
+                    ) : null}
+
+                    {feedback ? (
+                      <div className="banner banner-info small" role="status">
+                        {feedback}
+                      </div>
+                    ) : null}
+
+                    <details className="accordion">
+                      <summary>
+                        <span>
+                          Sources, Timestamps &amp; Verification ({claim.evidences.length})
+                        </span>
+                        <span className="small muted">Expand</span>
+                      </summary>
+                      <div className="accordion-body stack-md">
+                        <div className="row-wrap small mono muted">
+                          <span>v{claim.version}</span>
+                          <span>· Published: {formatTimestampIst(claim.published_at)}</span>
+                          {claim.event_time ? (
+                            <span>· Event: {formatTimestampIst(claim.event_time)}</span>
+                          ) : null}
+                          <span>· Collected: {formatTimestampIst(claim.fetched_at)}</span>
+                        </div>
+
+                        {claim.evidences.length === 0 ? (
+                          <div className="small muted">No attached source passages.</div>
+                        ) : (
+                          claim.evidences.map((ev) => {
+                            const safeHref = sanitizeSafeUrl(ev.source_url);
+                            return (
+                              <div key={ev.evidence_id} className="panel stack-sm small">
+                                <div className="split-row">
+                                  <div className="row-wrap">
+                                    <strong>{sanitizeDisplayText(ev.publisher_identity)}</strong>
+                                    <span
+                                      className={`badge ${ev.is_independent_source ? "badge-positive" : "badge-warning"}`}
+                                    >
+                                      {ev.is_independent_source ? "Independent" : "Syndicated Copy"}
+                                    </span>
+                                    <span className="badge badge-neutral">{ev.stance}</span>
+                                  </div>
+                                  {safeHref ? (
+                                    <a href={safeHref} target="_blank" rel="noopener noreferrer">
+                                      Source <ExternalLink size={11} aria-hidden="true" />
+                                    </a>
+                                  ) : (
+                                    <span className="muted">URL blocked</span>
+                                  )}
+                                </div>
+                                <div>&ldquo;{sanitizeDisplayText(ev.exact_passage)}&rdquo;</div>
+                              </div>
+                            );
+                          })
+                        )}
+
+                        {user ? (
+                          <div className="stack-sm">
+                            <div className="row-wrap">
+                              <button
+                                type="button"
+                                className="btn btn-sm"
+                                disabled={busy}
+                                onClick={() => void handleRecheckClaim(claim.claim_id)}
+                              >
+                                <RefreshCw size={12} aria-hidden="true" />
+                                Recheck
+                              </button>
+                              <button
+                                type="button"
+                                className="btn btn-sm"
+                                onClick={() =>
+                                  setVerifyTargetClaimId((prev) =>
+                                    prev === claim.claim_id ? null : claim.claim_id,
+                                  )
+                                }
+                              >
+                                Attach Evidence
+                              </button>
+                            </div>
+
+                            {verifyTargetClaimId === claim.claim_id ? (
+                              <form
+                                className="panel stack-sm"
+                                onSubmit={(e) => void handleVerifyClaim(e, claim.claim_id)}
+                              >
+                                <div className="grid-2">
+                                  <div className="field">
+                                    <label htmlFor={`vp-pub-${claim.claim_id}`}>Publisher</label>
+                                    <input
+                                      id={`vp-pub-${claim.claim_id}`}
+                                      className="input"
+                                      value={verifyPublisher}
+                                      onChange={(e) => setVerifyPublisher(e.target.value)}
+                                      placeholder="NSE Corporate Filings"
+                                    />
+                                  </div>
+                                  <div className="field">
+                                    <label htmlFor={`vp-url-${claim.claim_id}`}>Source URL</label>
+                                    <input
+                                      id={`vp-url-${claim.claim_id}`}
+                                      className="input"
+                                      value={verifyUrl}
+                                      onChange={(e) => setVerifyUrl(e.target.value)}
+                                      placeholder="https://www.nseindia.com/..."
+                                    />
+                                  </div>
+                                </div>
+                                <div className="grid-2">
+                                  <div className="field">
+                                    <label htmlFor={`vp-stance-${claim.claim_id}`}>Stance</label>
+                                    <select
+                                      id={`vp-stance-${claim.claim_id}`}
+                                      className="select"
+                                      value={verifyStance}
+                                      onChange={(e) =>
+                                        setVerifyStance(
+                                          e.target.value as
+                                            | "SUPPORTS"
+                                            | "CONTRADICTS"
+                                            | "OFFICIAL_DENIAL"
+                                            | "DISPUTED",
+                                        )
+                                      }
+                                    >
+                                      <option value="SUPPORTS">SUPPORTS</option>
+                                      <option value="CONTRADICTS">CONTRADICTS</option>
+                                      <option value="OFFICIAL_DENIAL">OFFICIAL_DENIAL</option>
+                                      <option value="DISPUTED">DISPUTED</option>
+                                    </select>
+                                  </div>
+                                  <label
+                                    className="row-wrap small"
+                                    style={{ alignSelf: "end", cursor: "pointer" }}
+                                  >
+                                    <input
+                                      type="checkbox"
+                                      checked={verifyConclusive}
+                                      onChange={(e) => setVerifyConclusive(e.target.checked)}
+                                    />
+                                    <span>Conclusive falsity proven</span>
+                                  </label>
+                                </div>
+                                <div className="field">
+                                  <label htmlFor={`vp-passage-${claim.claim_id}`}>
+                                    Evidence Passage
+                                  </label>
+                                  <textarea
+                                    id={`vp-passage-${claim.claim_id}`}
+                                    className="textarea"
+                                    required
+                                    minLength={5}
+                                    value={verifyPassage}
+                                    onChange={(e) => setVerifyPassage(e.target.value)}
+                                  />
+                                </div>
+                                <div>
+                                  <button
+                                    type="submit"
+                                    className="btn btn-primary btn-sm"
+                                    disabled={busy}
+                                  >
+                                    Submit Evidence
+                                  </button>
+                                </div>
+                              </form>
+                            ) : null}
+                          </div>
                         ) : null}
+                      </div>
+                    </details>
+                  </article>
+                );
+              })}
+            </div>
+          )}
+
+          {/* Compact Submit Claim Accordion */}
+          <details className="accordion">
+            <summary>
+              <span>Submit New Claim or News Excerpt to Verify</span>
+              <span className="small muted">Expand form</span>
+            </summary>
+            <div className="accordion-body stack-md">
+              <div className="banner banner-warning small">
+                <ShieldAlert size={15} className="text-warning" aria-hidden="true" />
+                <span>Do not submit confidential or unpublished insider information.</span>
+              </div>
+
+              {!user ? (
+                <div>
+                  <button type="button" className="btn btn-primary btn-sm" onClick={onOpenAuth}>
+                    Sign in to submit claims
+                  </button>
+                </div>
+              ) : (
+                <form className="stack-sm" onSubmit={handleSubmitClaim}>
+                  {submitFeedback ? (
+                    <div
+                      className={`banner small ${submitFeedback.kind === "error" ? "banner-danger" : "banner-info"}`}
+                      role="status"
+                    >
+                      {submitFeedback.text}
+                    </div>
+                  ) : null}
+                  <div className="grid-2">
+                    <div className="field">
+                      <label htmlFor="sub-publisher">Publisher (Optional)</label>
+                      <input
+                        id="sub-publisher"
+                        className="input"
+                        value={subPublisher}
+                        onChange={(e) => setSubPublisher(e.target.value)}
+                        placeholder="e.g., Reuters, NSE"
+                      />
+                    </div>
+                    <div className="field">
+                      <label htmlFor="sub-url">Source URL (Optional)</label>
+                      <input
+                        id="sub-url"
+                        className="input"
+                        value={subUrl}
+                        onChange={(e) => setSubUrl(e.target.value)}
+                        placeholder="https://www.nseindia.com/..."
+                      />
+                    </div>
+                  </div>
+                  <div className="field">
+                    <label htmlFor="sub-content">Claim Text</label>
+                    <textarea
+                      id="sub-content"
+                      className="textarea"
+                      required
+                      minLength={5}
+                      maxLength={50000}
+                      value={subContent}
+                      onChange={(e) => setSubContent(e.target.value)}
+                      placeholder="Paste claim or rumor to check..."
+                    />
+                  </div>
+                  <label className="row-wrap small" style={{ cursor: "pointer" }}>
+                    <input
+                      type="checkbox"
+                      checked={subNoConf}
+                      onChange={(e) => setSubNoConf(e.target.checked)}
+                    />
+                    <span>No confidential or insider information included.</span>
+                  </label>
+                  <div>
+                    <button
+                      type="submit"
+                      className="btn btn-primary btn-sm"
+                      disabled={submittingClaim || subContent.trim().length < 5}
+                    >
+                      {submittingClaim ? "Checking..." : "Submit Claim"}
+                    </button>
+                  </div>
+                </form>
+              )}
+            </div>
+          </details>
+        </div>
+      ) : null}
+
+      {/* SUBTAB 2: 4-AGENT DEBATE */}
+      {subTab === "DEBATE" ? (
+        <div className="panel stack-md">
+          <div className="split-row">
+            <div className="row-wrap">
+              <Bot size={18} aria-hidden="true" />
+              <h3 className="card-title">4-Agent Research Debate ({activeInstrumentId})</h3>
+            </div>
+            <button
+              type="button"
+              className="btn btn-sm btn-primary"
+              disabled={debateLoading || !activeInstrumentId}
+              onClick={() => void handleGenerateDebate()}
+            >
+              {debateLoading ? "Running..." : "Run / Refresh Debate"}
+            </button>
+          </div>
+
+          {!baselineForecast ? (
+            <EmptyStatePanel
+              title="No debate generated yet"
+              description="Click Run / Refresh Debate to see Bull, Bear, Risk, and Judge arguments."
+            />
+          ) : (
+            <div className="stack-md">
+              <div className="panel-elevated stack-sm small">
+                <div className="row-wrap">
+                  <RunScopeBadge scope={baselineForecast.run_scope} />
+                  <span className="badge badge-neutral mono">
+                    {baselineForecast.forecast_horizon} · Est. Net{" "}
+                    {formatSignedPct(baselineForecast.expected_return)}
+                  </span>
+                </div>
+                <div>{sanitizeDisplayText(baselineForecast.simple_explanation)}</div>
+              </div>
+
+              <div className="grid-2">
+                {baselineForecast.agent_debate.map((msg) => (
+                  <div key={msg.message_id} className="panel-elevated stack-sm">
+                    <div className="split-row">
+                      <span
+                        className={`badge ${
+                          msg.authorized_role === "BULL"
+                            ? "badge-positive"
+                            : msg.authorized_role === "BEAR"
+                              ? "badge-negative"
+                              : msg.authorized_role === "RISK"
+                                ? "badge-warning"
+                                : "badge-info"
+                        }`}
+                      >
+                        {msg.authorized_role} AGENT
+                      </span>
+                      <span className="small muted mono">
+                        {msg.evidence_ids.length} source(s)
+                      </span>
+                    </div>
+                    <div className="small">{sanitizeDisplayText(msg.summary)}</div>
+                    <ul className="small muted" style={{ margin: 0, paddingLeft: 18 }}>
+                      {msg.key_points.map((pt, idx) => (
+                        <li key={idx}>{sanitizeDisplayText(pt)}</li>
+                      ))}
+                    </ul>
+                    {msg.risk_flags.length > 0 ? (
+                      <div className="row-wrap">
+                        {msg.risk_flags.map((rf, idx) => (
+                          <span key={idx} className="badge badge-warning">
+                            {sanitizeDisplayText(rf)}
+                          </span>
+                        ))}
                       </div>
                     ) : null}
                   </div>
-                </details>
-              </article>
-            );
-          })}
+                ))}
+              </div>
+            </div>
+          )}
         </div>
-      )}
+      ) : null}
 
-      {/* Submit Claim / Document Panel */}
-      <details className="accordion">
-        <summary>
-          <span>Submit Research Claim or News Excerpt for Verification</span>
-          <span className="small muted">Includes SSRF &amp; Prompt-Injection Guardrails</span>
-        </summary>
-        <div className="accordion-body stack-md">
-          <div className="banner banner-warning small">
-            <ShieldAlert size={16} className="text-warning" aria-hidden="true" />
+      {/* SUBTAB 3: BASELINE VS SCENARIO */}
+      {subTab === "SCENARIOS" ? (
+        <div className="panel stack-md">
+          <div className="split-row">
+            <div className="row-wrap">
+              <Sparkles size={18} className="text-scenario" aria-hidden="true" />
+              <h3 className="card-title">Baseline vs. What-If Scenario</h3>
+            </div>
+            <div className="row-wrap">
+              <RunScopeBadge scope="BASELINE" />
+              <RunScopeBadge scope="SCENARIO" />
+            </div>
+          </div>
+
+          <div className="banner banner-scenario small">
+            <AlertTriangle size={15} className="text-scenario" aria-hidden="true" />
             <span>
-              Do not submit confidential, unpublished price-sensitive, or unauthorized insider
-              information. Unverified submissions remain isolated from Baseline forecasts.
+              Baseline stays protected with verified facts only. Scenarios test hypothetical what-if
+              assumptions separately.
             </span>
           </div>
 
           {!user ? (
             <div>
               <button type="button" className="btn btn-primary btn-sm" onClick={onOpenAuth}>
-                Sign in to submit claims
+                Sign in to test What-If Scenarios
               </button>
             </div>
           ) : (
-            <form className="stack-sm" onSubmit={handleSubmitClaim}>
-              {submitFeedback ? (
+            <div className="stack-md">
+              {scenarioFeedback ? (
                 <div
-                  className={`banner small ${submitFeedback.kind === "error" ? "banner-danger" : "banner-info"}`}
+                  className={`banner small ${scenarioFeedback.kind === "error" ? "banner-danger" : "banner-info"}`}
                   role="status"
                 >
-                  {submitFeedback.text}
+                  {scenarioFeedback.text}
                 </div>
               ) : null}
 
               <div className="grid-2">
-                <div className="field">
-                  <label htmlFor="sub-publisher">Publisher Name (Optional)</label>
-                  <input
-                    id="sub-publisher"
-                    className="input"
-                    value={subPublisher}
-                    onChange={(e) => setSubPublisher(e.target.value)}
-                    placeholder="e.g., Reuters, NSE Corporate Filings"
-                  />
-                </div>
-                <div className="field">
-                  <label htmlFor="sub-url">Source URL (Optional)</label>
-                  <input
-                    id="sub-url"
-                    className="input"
-                    value={subUrl}
-                    onChange={(e) => setSubUrl(e.target.value)}
-                    placeholder="https://www.nseindia.com/..."
-                  />
-                </div>
-              </div>
-
-              <div className="field">
-                <label htmlFor="sub-content">Claim / Article Passage</label>
-                <textarea
-                  id="sub-content"
-                  className="textarea"
-                  required
-                  minLength={5}
-                  maxLength={50000}
-                  value={subContent}
-                  onChange={(e) => setSubContent(e.target.value)}
-                  placeholder="Paste factual text or rumor to verify against independent sources..."
-                />
-              </div>
-
-              <label className="row-wrap small" style={{ cursor: "pointer" }}>
-                <input
-                  type="checkbox"
-                  checked={subNoConf}
-                  onChange={(e) => setSubNoConf(e.target.checked)}
-                />
-                <span>
-                  I confirm this submission does not contain confidential or unauthorized insider
-                  information.
-                </span>
-              </label>
-
-              <div>
-                <button
-                  type="submit"
-                  className="btn btn-primary btn-sm"
-                  disabled={submittingClaim || subContent.trim().length < 5}
-                >
-                  {submittingClaim ? "Analyzing & Sanitizing..." : "Submit Claim for Verification"}
-                </button>
-              </div>
-            </form>
-          )}
-        </div>
-      </details>
-
-      {/* Multi-Agent Debate & Forecast Reasoning */}
-      <div className="panel stack-md">
-        <div className="split-row">
-          <div className="row-wrap">
-            <Bot size={18} aria-hidden="true" />
-            <h3 className="card-title">
-              Multi-Agent Debate &amp; Forecast Reasoning ({activeInstrumentId})
-            </h3>
-          </div>
-          <button
-            type="button"
-            className="btn btn-sm btn-primary"
-            disabled={debateLoading || !activeInstrumentId}
-            onClick={() => void handleGenerateDebate()}
-          >
-            {debateLoading ? "Running 4-Agent Debate..." : "Run / Refresh 4-Agent Baseline Debate"}
-          </button>
-        </div>
-
-        {!baselineForecast ? (
-          <EmptyStatePanel
-            title="No baseline forecast debate loaded for this instrument"
-            description="Click 'Run / Refresh 4-Agent Baseline Debate' above to generate Bull, Bear, Risk, and Judge arguments grounded in verified evidence."
-          />
-        ) : (
-          <div className="stack-md">
-            <div className="panel-elevated stack-sm">
-              <div className="row-wrap">
-                <RunScopeBadge scope={baselineForecast.run_scope} />
-                <span className="badge badge-neutral mono">
-                  Horizon {baselineForecast.forecast_horizon} · {baselineForecast.return_definition}
-                </span>
-                <span className="badge badge-neutral mono">
-                  Expected Net: {formatSignedPct(baselineForecast.expected_return)}
-                </span>
-              </div>
-              <div>
-                <strong>Forecast Reasoning:</strong>{" "}
-                <span className="muted">
-                  {sanitizeDisplayText(baselineForecast.simple_explanation)}
-                </span>
-              </div>
-              <div className="small muted">
-                {sanitizeDisplayText(baselineForecast.calibration_notice)}
-              </div>
-            </div>
-
-            <div className="grid-2">
-              {baselineForecast.agent_debate.map((msg) => (
-                <div key={msg.message_id} className="panel-elevated stack-sm">
+                <div className="panel-elevated stack-sm">
                   <div className="split-row">
-                    <span
-                      className={`badge ${
-                        msg.authorized_role === "BULL"
-                          ? "badge-positive"
-                          : msg.authorized_role === "BEAR"
-                            ? "badge-negative"
-                            : msg.authorized_role === "RISK"
-                              ? "badge-warning"
-                              : "badge-info"
-                      }`}
-                    >
-                      {msg.authorized_role} AGENT
-                    </span>
-                    <span className="small muted mono">{msg.agent_identity}</span>
+                    <strong>BASELINE (Protected)</strong>
+                    <RunScopeBadge scope="BASELINE" />
                   </div>
-                  <div className="small">{sanitizeDisplayText(msg.summary)}</div>
-                  <ul className="small muted" style={{ margin: 0, paddingLeft: 18 }}>
-                    {msg.key_points.map((pt, idx) => (
-                      <li key={idx}>{sanitizeDisplayText(pt)}</li>
-                    ))}
-                  </ul>
-                  {msg.risk_flags.length > 0 ? (
-                    <div className="row-wrap">
-                      {msg.risk_flags.map((rf, idx) => (
-                        <span key={idx} className="badge badge-warning">
-                          {sanitizeDisplayText(rf)}
+                  {baselineForecast ? (
+                    <div className="metrics-grid">
+                      <div className="metric-tile">
+                        <div className="metric-label">Price</div>
+                        <div className="metric-value mono">
+                          {formatInr(baselineForecast.starting_price)}
+                        </div>
+                      </div>
+                      <div className="metric-tile">
+                        <div className="metric-label">Est. Return</div>
+                        <div className="metric-value mono">
+                          {formatSignedPct(baselineForecast.central_estimate)}
+                        </div>
+                      </div>
+                      <div className="metric-tile">
+                        <div className="metric-label">Downside</div>
+                        <div className="metric-value mono text-negative">
+                          {formatSignedPct(baselineForecast.downside_estimate)}
+                        </div>
+                      </div>
+                      <div className="metric-tile">
+                        <div className="metric-label">Uncertainty</div>
+                        <div className="metric-value mono">
+                          {formatPct(baselineForecast.forecast_uncertainty, 2)}
+                        </div>
+                      </div>
+                    </div>
+                  ) : (
+                    <div className="small muted">
+                      Run AI Debate first to create a Baseline forecast for {activeInstrumentId}.
+                    </div>
+                  )}
+                </div>
+
+                <div
+                  className="panel-elevated stack-sm"
+                  style={{ borderColor: "var(--scenario-border)" }}
+                >
+                  <div className="split-row">
+                    <strong>SCENARIO (Hypothetical)</strong>
+                    <RunScopeBadge scope="SCENARIO" />
+                  </div>
+                  {activeScenario ? (
+                    <div className="stack-sm">
+                      <div className="split-row small">
+                        <select
+                          aria-label="Select Scenario"
+                          className="select"
+                          value={activeScenario.scenario_id}
+                          onChange={(e) => setSelectedScenarioId(e.target.value)}
+                        >
+                          {scenarios.map((s) => (
+                            <option key={s.scenario_id} value={s.scenario_id}>
+                              {s.name} ({s.status})
+                            </option>
+                          ))}
+                        </select>
+                        <span
+                          className={`badge ${activeScenario.status === "ACTIVE" ? "badge-scenario" : "badge-negative"}`}
+                        >
+                          {activeScenario.status}
                         </span>
-                      ))}
+                      </div>
+
+                      {scenarioForecast ? (
+                        <>
+                          <div className="metrics-grid">
+                            <div className="metric-tile">
+                              <div className="metric-label">Scenario Price</div>
+                              <div className="metric-value mono">
+                                {formatInr(scenarioForecast.starting_price)}
+                              </div>
+                            </div>
+                            <div className="metric-tile">
+                              <div className="metric-label">Scenario Return</div>
+                              <div className="metric-value mono">
+                                {formatSignedPct(scenarioForecast.central_estimate)}
+                              </div>
+                            </div>
+                            <div className="metric-tile">
+                              <div className="metric-label">Downside</div>
+                              <div className="metric-value mono text-negative">
+                                {formatSignedPct(scenarioForecast.downside_estimate)}
+                              </div>
+                            </div>
+                            <div className="metric-tile">
+                              <div className="metric-label">Uncertainty</div>
+                              <div className="metric-value mono">
+                                {formatPct(scenarioForecast.forecast_uncertainty, 2)}
+                              </div>
+                            </div>
+                          </div>
+
+                          {baselineForecast &&
+                          baselineForecast.forecast_id === activeScenario.baseline_forecast_id ? (
+                            <div className="banner banner-scenario small mono">
+                              Diff vs Baseline: Return{" "}
+                              {formatSignedPct(
+                                scenarioForecast.central_estimate -
+                                  baselineForecast.central_estimate,
+                              )}{" "}
+                              · Price{" "}
+                              {formatInr(
+                                scenarioForecast.starting_price - baselineForecast.starting_price,
+                              )}
+                            </div>
+                          ) : null}
+                        </>
+                      ) : null}
+                    </div>
+                  ) : (
+                    <div className="small muted">No scenarios yet. Create one below.</div>
+                  )}
+                </div>
+              </div>
+
+              <div className="grid-2">
+                <form className="panel-elevated stack-sm" onSubmit={handleCreateScenario}>
+                  <h4 className="card-title">New Scenario</h4>
+                  <div className="field">
+                    <label htmlFor="scen-name">Name</label>
+                    <input
+                      id="scen-name"
+                      className="input"
+                      required
+                      minLength={2}
+                      value={scenarioName}
+                      onChange={(e) => setScenarioName(e.target.value)}
+                      placeholder="e.g., Margin Stress Case"
+                    />
+                  </div>
+                  {overview && overview.claims.length > 0 ? (
+                    <div className="field">
+                      <label>Include Claims (Optional)</label>
+                      <div className="stack-sm" style={{ maxHeight: 110, overflowY: "auto" }}>
+                        {overview.claims.map((c) => (
+                          <label
+                            key={c.claim_id}
+                            className="row-wrap small"
+                            style={{ cursor: "pointer" }}
+                          >
+                            <input
+                              type="checkbox"
+                              checked={scenarioClaimIds.includes(c.claim_id)}
+                              onChange={(e) =>
+                                setScenarioClaimIds((prev) =>
+                                  e.target.checked
+                                    ? [...prev, c.claim_id]
+                                    : prev.filter((id) => id !== c.claim_id),
+                                )
+                              }
+                            />
+                            <span>
+                              [{c.factual_status}/{c.fake_dispute_status}]{" "}
+                              {sanitizeDisplayText(c.claim_text.slice(0, 70))}
+                            </span>
+                          </label>
+                        ))}
+                      </div>
                     </div>
                   ) : null}
-                  <div className="small muted mono">
-                    Evidence IDs: {msg.evidence_ids.length} ·{" "}
-                    {formatTimestampIst(msg.timestamp_utc)}
-                  </div>
-                </div>
-              ))}
-            </div>
-          </div>
-        )}
-      </div>
-
-      {/* Baseline vs. Scenario Comparison (Section 8) */}
-      <div className="panel stack-md">
-        <div className="split-row">
-          <div className="row-wrap">
-            <Sparkles size={18} className="text-scenario" aria-hidden="true" />
-            <h3 className="card-title">Baseline vs. Isolated Hypothetical Scenario</h3>
-          </div>
-          <div className="row-wrap">
-            <RunScopeBadge scope="BASELINE" />
-            <RunScopeBadge scope="SCENARIO" />
-          </div>
-        </div>
-
-        <div className="banner banner-scenario small">
-          <AlertTriangle size={16} className="text-scenario" aria-hidden="true" />
-          <span>
-            <strong>Scenario Isolation Rule:</strong> Baseline uses strictly verified disclosures and
-            never includes unverified user assumptions or hypothetical shocks. Scenario results are
-            hypothetical simulations only and must never be treated as actual market facts.
-          </span>
-        </div>
-
-        {!user ? (
-          <div>
-            <button type="button" className="btn btn-primary btn-sm" onClick={onOpenAuth}>
-              Sign in to create &amp; compare isolated Scenarios
-            </button>
-          </div>
-        ) : (
-          <div className="stack-md">
-            {scenarioFeedback ? (
-              <div
-                className={`banner small ${scenarioFeedback.kind === "error" ? "banner-danger" : "banner-info"}`}
-                role="status"
-              >
-                {scenarioFeedback.text}
-              </div>
-            ) : null}
-
-            {/* Side-by-Side Comparison when Baseline & Scenario forecasts exist */}
-            <div className="grid-2">
-              <div className="panel-elevated stack-sm">
-                <div className="split-row">
-                  <strong>BASELINE FORECAST (Protected)</strong>
-                  <RunScopeBadge scope="BASELINE" />
-                </div>
-                {baselineForecast ? (
-                  <div className="metrics-grid">
-                    <div className="metric-tile">
-                      <div className="metric-label">Starting Price</div>
-                      <div className="metric-value mono">
-                        {formatInr(baselineForecast.starting_price)}
-                      </div>
-                    </div>
-                    <div className="metric-tile">
-                      <div className="metric-label">Central Est. Return</div>
-                      <div className="metric-value mono">
-                        {formatSignedPct(baselineForecast.central_estimate)}
-                      </div>
-                    </div>
-                    <div className="metric-tile">
-                      <div className="metric-label">Downside Bound</div>
-                      <div className="metric-value mono text-negative">
-                        {formatSignedPct(baselineForecast.downside_estimate)}
-                      </div>
-                    </div>
-                    <div className="metric-tile">
-                      <div className="metric-label">Uncertainty (σ)</div>
-                      <div className="metric-value mono">
-                        {formatPct(baselineForecast.forecast_uncertainty, 2)}
-                      </div>
-                    </div>
-                  </div>
-                ) : (
-                  <div className="small muted">
-                    Run a Baseline debate above for {activeInstrumentId} to anchor a scenario.
-                  </div>
-                )}
-              </div>
-
-              <div className="panel-elevated stack-sm" style={{ borderColor: "var(--scenario-border)" }}>
-                <div className="split-row">
-                  <strong>SCENARIO FORECAST (Hypothetical)</strong>
-                  <RunScopeBadge scope="SCENARIO" />
-                </div>
-                {activeScenario ? (
-                  <div className="stack-sm">
-                    <div className="split-row small">
-                      <select
-                        aria-label="Select Scenario"
-                        className="select"
-                        value={activeScenario.scenario_id}
-                        onChange={(e) => setSelectedScenarioId(e.target.value)}
-                      >
-                        {scenarios.map((s) => (
-                          <option key={s.scenario_id} value={s.scenario_id}>
-                            {s.name} ({s.status})
-                          </option>
-                        ))}
-                      </select>
-                      <span
-                        className={`badge ${activeScenario.status === "ACTIVE" ? "badge-scenario" : "badge-negative"}`}
-                      >
-                        {activeScenario.status}
-                      </span>
-                    </div>
-
-                    {scenarioForecast ? (
-                      <>
-                        <div className="metrics-grid">
-                          <div className="metric-tile">
-                            <div className="metric-label">Scenario Start Price</div>
-                            <div className="metric-value mono">
-                              {formatInr(scenarioForecast.starting_price)}
-                            </div>
-                          </div>
-                          <div className="metric-tile">
-                            <div className="metric-label">Scenario Return</div>
-                            <div className="metric-value mono">
-                              {formatSignedPct(scenarioForecast.central_estimate)}
-                            </div>
-                          </div>
-                          <div className="metric-tile">
-                            <div className="metric-label">Scenario Downside</div>
-                            <div className="metric-value mono text-negative">
-                              {formatSignedPct(scenarioForecast.downside_estimate)}
-                            </div>
-                          </div>
-                          <div className="metric-tile">
-                            <div className="metric-label">Scenario Uncertainty</div>
-                            <div className="metric-value mono">
-                              {formatPct(scenarioForecast.forecast_uncertainty, 2)}
-                            </div>
-                          </div>
-                        </div>
-
-                        {baselineForecast &&
-                        baselineForecast.forecast_id === activeScenario.baseline_forecast_id ? (
-                          <div className="banner banner-scenario small mono">
-                            Diff vs Baseline: Return{" "}
-                            {formatSignedPct(
-                              scenarioForecast.central_estimate - baselineForecast.central_estimate,
-                            )}{" "}
-                            · Price{" "}
-                            {formatInr(
-                              scenarioForecast.starting_price - baselineForecast.starting_price,
-                            )}{" "}
-                            · Downside{" "}
-                            {formatSignedPct(
-                              scenarioForecast.downside_estimate -
-                                baselineForecast.downside_estimate,
-                            )}
-                          </div>
-                        ) : null}
-
-                        <div className="small muted">
-                          Assumptions: {activeScenario.included_claim_ids.length} claim(s) · Shocks
-                          applied: {activeScenario.shocks_applied.length}
-                        </div>
-                      </>
-                    ) : (
-                      <div className="small muted">Scenario forecast loading or unavailable.</div>
-                    )}
-                  </div>
-                ) : (
-                  <div className="small muted">
-                    No scenarios created yet. Create one below from the Baseline forecast.
-                  </div>
-                )}
-              </div>
-            </div>
-
-            {/* Create Scenario & Apply Market Shocks */}
-            <div className="grid-2">
-              <form className="panel-elevated stack-sm" onSubmit={handleCreateScenario}>
-                <h4 className="card-title">Create New Isolated Scenario</h4>
-                <div className="field">
-                  <label htmlFor="scen-name">Scenario Name</label>
-                  <input
-                    id="scen-name"
-                    className="input"
-                    required
-                    minLength={2}
-                    maxLength={120}
-                    value={scenarioName}
-                    onChange={(e) => setScenarioName(e.target.value)}
-                    placeholder="e.g., Margin Compression Stress Case"
-                  />
-                </div>
-                {overview && overview.claims.length > 0 ? (
                   <div className="field">
-                    <label>Optional Claims to Include in Scenario</label>
-                    <div className="stack-sm" style={{ maxHeight: 120, overflowY: "auto" }}>
-                      {overview.claims.map((c) => (
-                        <label key={c.claim_id} className="row-wrap small" style={{ cursor: "pointer" }}>
-                          <input
-                            type="checkbox"
-                            checked={scenarioClaimIds.includes(c.claim_id)}
-                            onChange={(e) => {
-                              setScenarioClaimIds((prev) =>
-                                e.target.checked
-                                  ? [...prev, c.claim_id]
-                                  : prev.filter((id) => id !== c.claim_id),
-                              );
-                            }}
-                          />
-                          <span>
-                            [{c.factual_status}/{c.fake_dispute_status}]{" "}
-                            {sanitizeDisplayText(c.claim_text.slice(0, 75))}
-                          </span>
-                        </label>
-                      ))}
-                    </div>
+                    <label htmlFor="scen-notes">Notes (Optional)</label>
+                    <input
+                      id="scen-notes"
+                      className="input"
+                      value={scenarioNotes}
+                      onChange={(e) => setScenarioNotes(e.target.value)}
+                    />
                   </div>
-                ) : null}
-                <div className="field">
-                  <label htmlFor="scen-notes">Scenario Notes (Optional)</label>
-                  <input
-                    id="scen-notes"
-                    className="input"
-                    value={scenarioNotes}
-                    onChange={(e) => setScenarioNotes(e.target.value)}
-                    placeholder="Hypothetical exploration rationale"
-                  />
-                </div>
-                <div>
-                  <button
-                    type="submit"
-                    className="btn btn-primary btn-sm"
-                    disabled={scenarioBusy || !baselineForecast || scenarioName.trim().length < 2}
-                  >
-                    Create Isolated Scenario
-                  </button>
-                </div>
-              </form>
+                  <div>
+                    <button
+                      type="submit"
+                      className="btn btn-primary btn-sm"
+                      disabled={
+                        scenarioBusy || !baselineForecast || scenarioName.trim().length < 2
+                      }
+                    >
+                      Create Scenario
+                    </button>
+                  </div>
+                </form>
 
-              {activeScenario ? (
-                <div className="panel-elevated stack-sm">
-                  <h4 className="card-title">Market Shock &amp; Assumption Withdrawal</h4>
-                  <form className="stack-sm" onSubmit={handleApplyShock}>
-                    <div className="grid-2">
+                {activeScenario ? (
+                  <div className="panel-elevated stack-sm">
+                    <h4 className="card-title">Apply Market Shock or Withdraw</h4>
+                    <form className="stack-sm" onSubmit={handleApplyShock}>
+                      <div className="grid-2">
+                        <div className="field">
+                          <label htmlFor="shock-name">Shock Name</label>
+                          <input
+                            id="shock-name"
+                            className="input"
+                            required
+                            value={shockName}
+                            onChange={(e) => setShockName(e.target.value)}
+                          />
+                        </div>
+                        <div className="field">
+                          <label htmlFor="shock-pct">Price Shock (-0.6 to +0.6)</label>
+                          <input
+                            id="shock-pct"
+                            className="input mono"
+                            type="number"
+                            step="0.01"
+                            min="-0.6"
+                            max="0.6"
+                            required
+                            value={shockPricePct}
+                            onChange={(e) => setShockPricePct(e.target.value)}
+                          />
+                        </div>
+                        <div className="field">
+                          <label htmlFor="shock-vol">Volatility Mult</label>
+                          <input
+                            id="shock-vol"
+                            className="input mono"
+                            type="number"
+                            step="0.1"
+                            min="0.5"
+                            max="4"
+                            required
+                            value={shockVolMult}
+                            onChange={(e) => setShockVolMult(e.target.value)}
+                          />
+                        </div>
+                        <div className="field">
+                          <label htmlFor="shock-sent">Sentiment Delta</label>
+                          <input
+                            id="shock-sent"
+                            className="input mono"
+                            type="number"
+                            step="0.05"
+                            min="-0.5"
+                            max="0.5"
+                            required
+                            value={shockSentDelta}
+                            onChange={(e) => setShockSentDelta(e.target.value)}
+                          />
+                        </div>
+                      </div>
                       <div className="field">
-                        <label htmlFor="shock-name">Shock Name</label>
+                        <label htmlFor="shock-desc">Description</label>
                         <input
-                          id="shock-name"
+                          id="shock-desc"
                           className="input"
                           required
-                          value={shockName}
-                          onChange={(e) => setShockName(e.target.value)}
+                          minLength={5}
+                          value={shockDesc}
+                          onChange={(e) => setShockDesc(e.target.value)}
                         />
                       </div>
-                      <div className="field">
-                        <label htmlFor="shock-pct">Price Shock (-0.60 to +0.60)</label>
-                        <input
-                          id="shock-pct"
-                          className="input mono"
-                          type="number"
-                          step="0.01"
-                          min="-0.6"
-                          max="0.6"
-                          required
-                          value={shockPricePct}
-                          onChange={(e) => setShockPricePct(e.target.value)}
-                        />
-                      </div>
-                      <div className="field">
-                        <label htmlFor="shock-vol">Volatility Multiplier (0.5–4.0)</label>
-                        <input
-                          id="shock-vol"
-                          className="input mono"
-                          type="number"
-                          step="0.1"
-                          min="0.5"
-                          max="4"
-                          required
-                          value={shockVolMult}
-                          onChange={(e) => setShockVolMult(e.target.value)}
-                        />
-                      </div>
-                      <div className="field">
-                        <label htmlFor="shock-sent">Sentiment Delta (-0.5 to +0.5)</label>
-                        <input
-                          id="shock-sent"
-                          className="input mono"
-                          type="number"
-                          step="0.05"
-                          min="-0.5"
-                          max="0.5"
-                          required
-                          value={shockSentDelta}
-                          onChange={(e) => setShockSentDelta(e.target.value)}
-                        />
-                      </div>
-                    </div>
-                    <div className="field">
-                      <label htmlFor="shock-desc">Shock Description</label>
-                      <input
-                        id="shock-desc"
-                        className="input"
-                        required
-                        minLength={5}
-                        value={shockDesc}
-                        onChange={(e) => setShockDesc(e.target.value)}
-                      />
-                    </div>
-                    <div>
                       <button
                         type="submit"
                         className="btn btn-warning btn-sm"
                         disabled={scenarioBusy || activeScenario.status !== "ACTIVE"}
                       >
                         <Zap size={13} aria-hidden="true" />
-                        Apply Market Shock to Scenario
+                        Apply Shock
                       </button>
-                    </div>
-                  </form>
+                    </form>
 
-                  <form className="inline-form" onSubmit={handleWithdrawAssumption}>
-                    <div className="field" style={{ flex: 1 }}>
-                      <label htmlFor="withdraw-reason">Withdraw Assumption &amp; Invalidate Scenario</label>
-                      <input
-                        id="withdraw-reason"
-                        className="input"
-                        required
-                        minLength={3}
-                        value={withdrawReason}
-                        onChange={(e) => setWithdrawReason(e.target.value)}
-                        placeholder="Reason for withdrawing assumption..."
-                      />
-                    </div>
-                    <button
-                      type="submit"
-                      className="btn btn-danger btn-sm"
-                      disabled={scenarioBusy || withdrawReason.trim().length < 3}
-                    >
-                      Withdraw &amp; Invalidate
-                    </button>
-                  </form>
-                </div>
-              ) : null}
+                    <form className="inline-form" onSubmit={handleWithdrawAssumption}>
+                      <div className="field" style={{ flex: 1 }}>
+                        <label htmlFor="withdraw-reason">Withdraw Reason</label>
+                        <input
+                          id="withdraw-reason"
+                          className="input"
+                          required
+                          minLength={3}
+                          value={withdrawReason}
+                          onChange={(e) => setWithdrawReason(e.target.value)}
+                        />
+                      </div>
+                      <button
+                        type="submit"
+                        className="btn btn-danger btn-sm"
+                        disabled={scenarioBusy || withdrawReason.trim().length < 3}
+                      >
+                        Invalidate
+                      </button>
+                    </form>
+                  </div>
+                ) : null}
+              </div>
             </div>
-          </div>
-        )}
-      </div>
-
-      {/* Expandable Technical Panels: Confirmation History, Audit Trail & Model Reliability */}
-      <details className="accordion">
-        <summary>
-          <span>
-            User Confirmation History &amp; Tamper-Evident Audit Trail (
-            {auditHistory ? `${auditHistory.total_entries} entries` : "Inspect"})
-          </span>
-          <span className="row-wrap small">
-            {auditHistory ? (
-              auditHistory.chain_valid ? (
-                <span className="badge badge-positive">
-                  <ShieldCheck size={12} aria-hidden="true" />
-                  SHA-256 Chain Valid
-                </span>
-              ) : (
-                <span className="badge badge-negative">CHAIN TAMPER DETECTED</span>
-              )
-            ) : null}
-          </span>
-        </summary>
-        <div className="accordion-body stack-md">
-          <div className="split-row">
-            <strong className="small">
-              User Confirmation Decisions ({confirmationAuditEntries.length})
-            </strong>
-            <button type="button" className="btn btn-sm" onClick={() => void handleRefreshAudit()}>
-              <RefreshCw size={12} aria-hidden="true" />
-              Refresh Audit Trail
-            </button>
-          </div>
-
-          {auditError ? <ErrorBanner title="Audit Load Error" message={auditError} /> : null}
-
-          {confirmationAuditEntries.length > 0 ? (
-            <div className="table-wrap">
-              <table>
-                <thead>
-                  <tr>
-                    <th>Seq</th>
-                    <th>Action</th>
-                    <th>Claim ID</th>
-                    <th>Details</th>
-                    <th>Timestamp</th>
-                  </tr>
-                </thead>
-                <tbody className="small mono">
-                  {confirmationAuditEntries.map((entry) => (
-                    <tr key={entry.audit_id}>
-                      <td>#{entry.sequence_no}</td>
-                      <td>{entry.action}</td>
-                      <td>{entry.resource_id}</td>
-                      <td>{JSON.stringify(entry.payload_summary)}</td>
-                      <td>{formatTimestampIst(entry.created_at)}</td>
-                    </tr>
-                  ))}
-                </tbody>
-              </table>
-            </div>
-          ) : (
-            <div className="small muted">No user confirmation decisions recorded yet.</div>
           )}
-
-          {auditHistory && auditHistory.entries.length > 0 ? (
-            <div className="table-wrap">
-              <table>
-                <thead>
-                  <tr>
-                    <th>Seq</th>
-                    <th>Action</th>
-                    <th>Resource</th>
-                    <th>Scope</th>
-                    <th>Entry Hash</th>
-                    <th>Time</th>
-                  </tr>
-                </thead>
-                <tbody className="small mono">
-                  {auditHistory.entries.slice(0, 25).map((entry) => (
-                    <tr key={entry.audit_id}>
-                      <td>#{entry.sequence_no}</td>
-                      <td>{entry.action}</td>
-                      <td>
-                        {entry.resource_type}:{entry.resource_id.slice(0, 10)}
-                      </td>
-                      <td>{entry.run_scope}</td>
-                      <td title={entry.entry_hash}>{entry.entry_hash.slice(0, 14)}…</td>
-                      <td>{formatTimestampIst(entry.created_at)}</td>
-                    </tr>
-                  ))}
-                </tbody>
-              </table>
-            </div>
-          ) : null}
         </div>
-      </details>
+      ) : null}
 
-      <details className="accordion">
-        <summary>
-          <span>Model Reliability &amp; Out-of-Sample Calibration Monitor</span>
-          <span className="small muted">
-            {reliability
-              ? `${reliability.evaluated_forecasts} evaluated · ${reliability.is_calibrated ? "Calibrated" : "Uncalibrated"}`
-              : "Expand details"}
-          </span>
-        </summary>
-        <div className="accordion-body stack-md">
-          {reliability ? (
-            <div className="metrics-grid">
-              <div className="metric-tile">
-                <div className="metric-label">Evaluated Forecasts</div>
-                <div className="metric-value mono">{reliability.evaluated_forecasts}</div>
+      {/* SUBTAB 4: AUDIT & RELIABILITY */}
+      {subTab === "AUDIT" ? (
+        <div className="stack-md">
+          <div className="panel stack-md">
+            <div className="split-row">
+              <div className="row-wrap">
+                <h3 className="card-title">Model Reliability &amp; Calibration</h3>
+                {reliability ? (
+                  <span
+                    className={`badge ${reliability.is_calibrated ? "badge-positive" : "badge-warning"}`}
+                  >
+                    {reliability.is_calibrated ? (
+                      <>
+                        <CheckCircle2 size={12} aria-hidden="true" /> Calibrated
+                      </>
+                    ) : (
+                      "Uncalibrated"
+                    )}
+                  </span>
+                ) : null}
               </div>
-              <div className="metric-tile">
-                <div className="metric-label">Directional Accuracy</div>
-                <div className="metric-value mono">
-                  {formatPct(reliability.directional_accuracy, 1)}
+            </div>
+
+            {reliability ? (
+              <div className="metrics-grid">
+                <div className="metric-tile">
+                  <div className="metric-label">Evaluated</div>
+                  <div className="metric-value mono">{reliability.evaluated_forecasts}</div>
+                </div>
+                <div className="metric-tile">
+                  <div className="metric-label">Directional Acc.</div>
+                  <div className="metric-value mono">
+                    {formatPct(reliability.directional_accuracy, 1)}
+                  </div>
+                </div>
+                <div className="metric-tile">
+                  <div className="metric-label">Coverage Rate</div>
+                  <div className="metric-value mono">
+                    {formatPct(reliability.interval_coverage_rate, 1)}
+                  </div>
+                </div>
+                <div className="metric-tile">
+                  <div className="metric-label">Drift Score</div>
+                  <div className="metric-value mono">{reliability.drift_score.toFixed(3)}</div>
                 </div>
               </div>
-              <div className="metric-tile">
-                <div className="metric-label">Interval Coverage</div>
-                <div className="metric-value mono">
-                  {formatPct(reliability.interval_coverage_rate, 1)}
+            ) : null}
+
+            {user && baselineForecast ? (
+              <form className="inline-form" onSubmit={handleEvaluateOutcome}>
+                <div className="field">
+                  <label htmlFor="eval-price">Realized Price (₹)</label>
+                  <input
+                    id="eval-price"
+                    className="input mono"
+                    type="number"
+                    step="0.05"
+                    min="0.05"
+                    required
+                    value={evalPrice}
+                    onChange={(e) => setEvalPrice(e.target.value)}
+                  />
                 </div>
-              </div>
-              <div className="metric-tile">
-                <div className="metric-label">Drift Score</div>
-                <div className="metric-value mono">{reliability.drift_score.toFixed(3)}</div>
-              </div>
-              <div className="metric-tile">
-                <div className="metric-label">Calibration Status</div>
-                <div className="metric-value small">
-                  {reliability.is_calibrated ? (
-                    <span className="text-positive">
-                      <CheckCircle2 size={13} aria-hidden="true" /> Calibrated
+                <div className="field">
+                  <label htmlFor="eval-bench">Benchmark Return</label>
+                  <input
+                    id="eval-bench"
+                    className="input mono"
+                    type="number"
+                    step="0.001"
+                    required
+                    value={evalBench}
+                    onChange={(e) => setEvalBench(e.target.value)}
+                  />
+                </div>
+                <div className="field">
+                  <label htmlFor="eval-time">Realized At (Optional)</label>
+                  <input
+                    id="eval-time"
+                    className="input mono"
+                    placeholder="ISO UTC"
+                    value={evalRealizedAt}
+                    onChange={(e) => setEvalRealizedAt(e.target.value)}
+                  />
+                </div>
+                <button type="submit" className="btn btn-sm">
+                  Record Outcome
+                </button>
+              </form>
+            ) : null}
+            {evalFeedback ? <div className="small muted">{evalFeedback}</div> : null}
+          </div>
+
+          <div className="panel stack-md">
+            <div className="split-row">
+              <div className="row-wrap">
+                <h3 className="card-title">Confirmation History &amp; Audit Trail</h3>
+                {auditHistory ? (
+                  auditHistory.chain_valid ? (
+                    <span className="badge badge-positive">
+                      <ShieldCheck size={12} aria-hidden="true" />
+                      SHA-256 Chain Valid
                     </span>
                   ) : (
-                    <span className="text-warning">Uncalibrated</span>
-                  )}
-                </div>
+                    <span className="badge badge-negative">CHAIN TAMPERED</span>
+                  )
+                ) : null}
               </div>
-            </div>
-          ) : null}
-
-          {user && baselineForecast ? (
-            <form className="inline-form" onSubmit={handleEvaluateOutcome}>
-              <div className="field">
-                <label htmlFor="eval-price">Realized Price (₹)</label>
-                <input
-                  id="eval-price"
-                  className="input mono"
-                  type="number"
-                  step="0.05"
-                  min="0.05"
-                  required
-                  value={evalPrice}
-                  onChange={(e) => setEvalPrice(e.target.value)}
-                />
-              </div>
-              <div className="field">
-                <label htmlFor="eval-bench">Benchmark Return</label>
-                <input
-                  id="eval-bench"
-                  className="input mono"
-                  type="number"
-                  step="0.001"
-                  required
-                  value={evalBench}
-                  onChange={(e) => setEvalBench(e.target.value)}
-                />
-              </div>
-              <div className="field">
-                <label htmlFor="eval-time">Realized At (ISO UTC, optional)</label>
-                <input
-                  id="eval-time"
-                  className="input mono"
-                  placeholder="Defaults to now"
-                  value={evalRealizedAt}
-                  onChange={(e) => setEvalRealizedAt(e.target.value)}
-                />
-              </div>
-              <button type="submit" className="btn btn-sm">
-                Record Outcome Evaluation
+              <button type="button" className="btn btn-sm" onClick={() => void handleRefreshAudit()}>
+                <RefreshCw size={12} aria-hidden="true" />
+                Refresh
               </button>
-            </form>
-          ) : null}
-          {evalFeedback ? <div className="small muted">{evalFeedback}</div> : null}
+            </div>
+
+            {auditError ? <ErrorBanner title="Audit Load Error" message={auditError} /> : null}
+
+            <div className="stack-sm">
+              <strong className="small">
+                User Confirmations ({confirmationAuditEntries.length})
+              </strong>
+              {confirmationAuditEntries.length === 0 ? (
+                <div className="small muted">No confirmation actions recorded yet.</div>
+              ) : (
+                <div className="table-wrap">
+                  <table>
+                    <thead>
+                      <tr>
+                        <th>Seq</th>
+                        <th>Action</th>
+                        <th>Claim</th>
+                        <th>Time</th>
+                      </tr>
+                    </thead>
+                    <tbody className="small mono">
+                      {confirmationAuditEntries.map((entry) => (
+                        <tr key={entry.audit_id}>
+                          <td>#{entry.sequence_no}</td>
+                          <td>{entry.action}</td>
+                          <td>{entry.resource_id}</td>
+                          <td>{formatTimestampIst(entry.created_at)}</td>
+                        </tr>
+                      ))}
+                    </tbody>
+                  </table>
+                </div>
+              )}
+            </div>
+
+            {auditHistory && auditHistory.entries.length > 0 ? (
+              <details className="accordion">
+                <summary>
+                  <span>Full Cryptographic Audit Ledger ({auditHistory.total_entries})</span>
+                  <span className="small muted">Expand</span>
+                </summary>
+                <div className="accordion-body">
+                  <div className="table-wrap">
+                    <table>
+                      <thead>
+                        <tr>
+                          <th>Seq</th>
+                          <th>Action</th>
+                          <th>Resource</th>
+                          <th>Scope</th>
+                          <th>Hash</th>
+                          <th>Time</th>
+                        </tr>
+                      </thead>
+                      <tbody className="small mono">
+                        {auditHistory.entries.slice(0, 25).map((entry) => (
+                          <tr key={entry.audit_id}>
+                            <td>#{entry.sequence_no}</td>
+                            <td>{entry.action}</td>
+                            <td>
+                              {entry.resource_type}:{entry.resource_id.slice(0, 10)}
+                            </td>
+                            <td>{entry.run_scope}</td>
+                            <td title={entry.entry_hash}>{entry.entry_hash.slice(0, 14)}…</td>
+                            <td>{formatTimestampIst(entry.created_at)}</td>
+                          </tr>
+                        ))}
+                      </tbody>
+                    </table>
+                  </div>
+                </div>
+              </details>
+            ) : null}
+          </div>
         </div>
-      </details>
+      ) : null}
 
       {twoStageClaimId ? (
         <TwoStageConfirmModal
