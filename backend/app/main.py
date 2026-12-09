@@ -4,11 +4,15 @@ import logging
 import uuid
 from contextlib import asynccontextmanager
 from datetime import UTC, datetime
+from pathlib import Path
 
+from alembic import command as alembic_command
+from alembic.config import Config as AlembicConfig
 from fastapi import FastAPI, HTTPException, Request, status
 from fastapi.exceptions import RequestValidationError
 from fastapi.middleware.cors import CORSMiddleware
 from fastapi.responses import JSONResponse
+from sqlalchemy import inspect, text
 
 from app.api.routes import (
     audit_reliability,
@@ -22,7 +26,7 @@ from app.api.routes import (
 )
 from app.core.config import get_settings
 from app.core.security import RedactingFilter
-from app.db.session import Base, engine, session_scope
+from app.db.session import create_app_engine, engine, session_scope
 from app.schemas.api import ErrorDetail, ErrorResponse
 from app.services.market_data import seed_instruments_if_empty
 
@@ -33,11 +37,55 @@ for _handler in logging.getLogger().handlers:
 logger = logging.getLogger(__name__)
 
 
+def _ensure_schema_migrated() -> None:
+    """Apply Alembic migrations on startup without bypassing migration history via create_all."""
+    settings = get_settings()
+    if settings.env == "test":
+        return
+
+    created_temp_engine = str(engine.url) != settings.database_url
+    target_engine = create_app_engine(settings.database_url) if created_temp_engine else engine
+    try:
+        insp = inspect(target_engine)
+        existing_tables = set(insp.get_table_names())
+        app_tables = existing_tables - {"alembic_version"}
+
+        has_alembic_rev = False
+        if "alembic_version" in existing_tables:
+            with target_engine.connect() as conn:
+                has_alembic_rev = (
+                    conn.execute(text("SELECT version_num FROM alembic_version LIMIT 1")).first()
+                    is not None
+                )
+
+        if app_tables and not has_alembic_rev:
+            logger.warning(
+                "Database already has application tables (%d) without an Alembic revision recorded. "
+                "Skipping automatic migration to avoid table-exists conflicts; verify schema parity "
+                "and reconcile alembic_version before running alembic upgrade head.",
+                len(app_tables),
+            )
+            return
+    finally:
+        if created_temp_engine:
+            target_engine.dispose()
+
+    project_root = Path(__file__).resolve().parents[2]
+    alembic_ini = project_root / "alembic.ini"
+    if alembic_ini.exists():
+        cfg = AlembicConfig(str(alembic_ini))
+        cfg.set_main_option("script_location", str(project_root / "backend" / "migrations"))
+        cfg.set_main_option("sqlalchemy.url", settings.database_url)
+        alembic_command.upgrade(cfg, "head")
+
+
 @asynccontextmanager
 async def lifespan(_app: FastAPI):
-    Base.metadata.create_all(bind=engine)
-    with session_scope() as db:
-        seed_instruments_if_empty(db)
+    settings = get_settings()
+    if settings.env != "test":
+        _ensure_schema_migrated()
+        with session_scope() as db:
+            seed_instruments_if_empty(db)
     yield
 
 
