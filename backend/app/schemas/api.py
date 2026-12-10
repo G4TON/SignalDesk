@@ -43,6 +43,21 @@ class UserRegisterRequest(BaseModel):
     password: str = Field(..., min_length=8, max_length=128)
     full_name: str = Field(..., min_length=1, max_length=120)
 
+    @field_validator("password")
+    @classmethod
+    def validate_password_non_blank(cls, value: str) -> str:
+        if len(value.strip()) < 8:
+            raise ValueError("Password must contain at least 8 non-whitespace characters")
+        return value
+
+    @field_validator("full_name")
+    @classmethod
+    def validate_full_name_non_blank(cls, value: str) -> str:
+        cleaned = value.strip()
+        if not cleaned:
+            raise ValueError("Full name cannot be blank")
+        return cleaned
+
     @field_validator("email")
     @classmethod
     def validate_email_shape(cls, value: str) -> str:
@@ -177,6 +192,13 @@ class ClaimSubmitRequest(BaseModel):
         ),
     )
 
+    @field_validator("content")
+    @classmethod
+    def validate_content_non_blank(cls, value: str) -> str:
+        if len(value.strip()) < 5:
+            raise ValueError("Content must contain at least 5 non-whitespace characters")
+        return value
+
 
 class ClaimEvidenceOut(BaseModel):
     model_config = ConfigDict(from_attributes=True)
@@ -228,6 +250,13 @@ class ClaimVerifyRequest(BaseModel):
     evidence_passage: str = Field(..., min_length=5, max_length=10000)
     stance: str = Field(..., pattern="^(SUPPORTS|CONTRADICTS|OFFICIAL_DENIAL|DISPUTED)$")
     conclusive_falsity_proven: bool = False
+
+    @field_validator("evidence_passage")
+    @classmethod
+    def validate_passage_non_blank(cls, value: str) -> str:
+        if len(value.strip()) < 5:
+            raise ValueError("Evidence passage must contain at least 5 non-whitespace characters")
+        return value.strip()
 
 
 class UserDecisionRequest(BaseModel):
@@ -426,6 +455,13 @@ class SignalTransitionRequest(BaseModel):
     target_state: SignalState
     reason: str = Field(..., min_length=3, max_length=500)
 
+    @field_validator("reason")
+    @classmethod
+    def validate_reason_non_blank(cls, value: str) -> str:
+        if len(value.strip()) < 3:
+            raise ValueError("Reason must contain at least 3 non-whitespace characters")
+        return value.strip()
+
 
 # ---------------------------------------------------------------------------
 # Scenarios & Market Shock Events
@@ -436,6 +472,13 @@ class ScenarioCreateRequest(BaseModel):
     included_claim_ids: list[str] = Field(default_factory=list)
     notes: str | None = Field(default=None, max_length=1000)
 
+    @field_validator("name")
+    @classmethod
+    def validate_name_non_blank(cls, value: str) -> str:
+        if len(value.strip()) < 2:
+            raise ValueError("Scenario name must contain at least 2 non-whitespace characters")
+        return value.strip()
+
 
 class MarketShockRequest(BaseModel):
     shock_name: str = Field(..., min_length=2, max_length=120)
@@ -444,10 +487,31 @@ class MarketShockRequest(BaseModel):
     sentiment_delta: float = Field(default=-0.05, ge=-0.5, le=0.5)
     description: str = Field(..., min_length=5, max_length=1000)
 
+    @field_validator("shock_name")
+    @classmethod
+    def validate_shock_name_non_blank(cls, value: str) -> str:
+        if len(value.strip()) < 2:
+            raise ValueError("Shock name must contain at least 2 non-whitespace characters")
+        return value.strip()
+
+    @field_validator("description")
+    @classmethod
+    def validate_description_non_blank(cls, value: str) -> str:
+        if len(value.strip()) < 5:
+            raise ValueError("Shock description must contain at least 5 non-whitespace characters")
+        return value.strip()
+
 
 class ScenarioWithdrawRequest(BaseModel):
     claim_id: str | None = None
     reason: str = Field(..., min_length=3, max_length=500)
+
+    @field_validator("reason")
+    @classmethod
+    def validate_withdraw_reason(cls, value: str) -> str:
+        if len(value.strip()) < 3:
+            raise ValueError("Withdrawal reason must contain at least 3 non-whitespace characters")
+        return value.strip()
 
 
 class ScenarioOut(BaseModel):

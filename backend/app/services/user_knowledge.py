@@ -8,7 +8,12 @@ from sqlalchemy import select
 from sqlalchemy.orm import Session
 
 from app.db.models import Claim, ConfirmationChallenge, UserDecision
-from app.schemas.enums import FactualStatus, FakeDisputeStatus, UserDecisionAction
+from app.schemas.enums import (
+    FactualStatus,
+    FakeDisputeStatus,
+    SecurityStatus,
+    UserDecisionAction,
+)
 from app.services.audit import record_audit_event
 from app.services.verification import CONFIDENTIALITY_WARNING
 
@@ -43,15 +48,15 @@ def record_user_decision(
             "Confirmed-false claims require the two-stage confirmation workflow (/confirm-prepare -> /confirm-complete)."
         )
 
-    # Keep user_confidence separate from evidence_confidence.
-    # Never overwrite independent VERIFIED/CONTRADICTED assessments!
-    claim.user_confidence = user_confidence
-    if (
-        action == UserDecisionAction.CONFIRM_ASSUMPTION
-        and claim.factual_status == FactualStatus.UNVERIFIED.value
-    ):
-        claim.factual_status = FactualStatus.USER_CONFIRMED.value
-    claim.updated_at = datetime.now(UTC)
+    # Keep user_confidence separate from evidence_confidence, and never mutate shared system claims.
+    if claim.user_id is not None:
+        claim.user_confidence = user_confidence
+        if (
+            action == UserDecisionAction.CONFIRM_ASSUMPTION
+            and claim.factual_status == FactualStatus.UNVERIFIED.value
+        ):
+            claim.factual_status = FactualStatus.USER_CONFIRMED.value
+        claim.updated_at = datetime.now(UTC)
 
     decision = UserDecision(
         claim_id=claim.claim_id,
@@ -90,6 +95,14 @@ def prepare_double_confirmation(
 ) -> tuple[str, datetime]:
     """Stage 1 of two-stage confirmation: issue fresh one-time challenge bound to evidence version."""
     _validate_claim_access(claim, user_id)
+
+    if claim.security_status in {
+        SecurityStatus.BLOCKED.value,
+        SecurityStatus.QUARANTINED.value,
+    }:
+        raise ConfirmationWorkflowError(
+            "Quarantined or blocked claims cannot enter the hypothetical confirmation workflow."
+        )
 
     if (
         claim.fake_dispute_status

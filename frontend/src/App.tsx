@@ -156,13 +156,7 @@ export function App() {
       <footer className="footer-bar">
         <div className="footer-inner">
           <span>
-            Educational Stock Research &amp; Paper-Trading Intelligence Platform — Not SEBI
-            investment advice. No real-money brokerage execution.
-          </span>
-          <span className="mono">
-            {health
-              ? `${health.model_version} · ${health.formula_version}`
-              : "SignalDesk AI Frontend"}
+            Educational Stock Research &amp; Paper-Trading Simulator — Not SEBI investment advice.
           </span>
         </div>
       </footer>

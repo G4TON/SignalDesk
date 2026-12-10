@@ -64,12 +64,32 @@ export function PaperTradingPanel({
   async function handleSubmitPaperTrade(e: FormEvent) {
     e.preventDefault();
     if (!activePortfolio) return;
-    setSubmittingTrade(true);
     setTradeMessage(null);
+    const trimmedQty = tradeQty.trim();
+    if (!/^\d+$/.test(trimmedQty)) {
+      setTradeMessage({ kind: "error", text: "Enter a whole positive share quantity." });
+      return;
+    }
+    const qty = Number(trimmedQty);
+    if (!Number.isInteger(qty) || qty < 1 || qty > 1_000_000) {
+      setTradeMessage({
+        kind: "error",
+        text: "Quantity must be an integer between 1 and 1,000,000.",
+      });
+      return;
+    }
+    let parsedLimit: number | null = null;
+    if (orderType === "LIMIT") {
+      const trimmedLimit = limitPrice.trim();
+      const limitNum = Number(trimmedLimit);
+      if (!trimmedLimit || !Number.isFinite(limitNum) || limitNum <= 0) {
+        setTradeMessage({ kind: "error", text: "Enter a valid positive limit price in INR." });
+        return;
+      }
+      parsedLimit = limitNum;
+    }
+    setSubmittingTrade(true);
     try {
-      const qty = Number.parseInt(tradeQty, 10);
-      const parsedLimit =
-        orderType === "LIMIT" && limitPrice.trim() ? Number.parseFloat(limitPrice) : null;
       const trade = await api.submitPaperTrade({
         portfolio_id: activePortfolio.portfolio_id,
         instrument_id: selectedSignal.instrument_id,
@@ -179,7 +199,7 @@ export function PaperTradingPanel({
             </div>
           ) : null}
 
-          <form className="inline-form" onSubmit={handleSubmitPaperTrade}>
+          <form className="inline-form" noValidate onSubmit={handleSubmitPaperTrade}>
             <div className="field" style={{ minWidth: 85 }}>
               <label htmlFor="trade-side">Side</label>
               <select

@@ -115,18 +115,35 @@ def create_app() -> FastAPI:
         request.state.request_id = request_id
 
         content_length = request.headers.get("content-length")
-        if content_length and int(content_length) > settings.max_request_bytes:
-            err = ErrorResponse(
-                error=ErrorDetail(
-                    code="PAYLOAD_TOO_LARGE",
-                    message=f"Request body exceeds {settings.max_request_bytes} bytes limit.",
-                ),
-                request_id=request_id,
-                timestamp_utc=datetime.now(UTC),
-            )
-            return JSONResponse(
-                status_code=status.HTTP_413_CONTENT_TOO_LARGE, content=err.model_dump(mode="json")
-            )
+        if content_length is not None:
+            try:
+                parsed_len = int(content_length)
+                if parsed_len < 0:
+                    raise ValueError("negative")
+            except ValueError:
+                err = ErrorResponse(
+                    error=ErrorDetail(
+                        code="INVALID_CONTENT_LENGTH",
+                        message="Invalid Content-Length header.",
+                    ),
+                    request_id=request_id,
+                    timestamp_utc=datetime.now(UTC),
+                )
+                return JSONResponse(
+                    status_code=status.HTTP_400_BAD_REQUEST, content=err.model_dump(mode="json")
+                )
+            if parsed_len > settings.max_request_bytes:
+                err = ErrorResponse(
+                    error=ErrorDetail(
+                        code="PAYLOAD_TOO_LARGE",
+                        message=f"Request body exceeds {settings.max_request_bytes} bytes limit.",
+                    ),
+                    request_id=request_id,
+                    timestamp_utc=datetime.now(UTC),
+                )
+                return JSONResponse(
+                    status_code=status.HTTP_413_CONTENT_TOO_LARGE, content=err.model_dump(mode="json")
+                )
 
         response = await call_next(request)
         response.headers["X-Request-ID"] = request_id
@@ -146,11 +163,19 @@ def create_app() -> FastAPI:
 
     @app.exception_handler(RequestValidationError)
     async def validation_exception_handler(request: Request, exc: RequestValidationError):
+        safe_errors = [
+            {
+                "loc": [str(part) for part in e.get("loc", ())],
+                "msg": str(e.get("msg", "")),
+                "type": str(e.get("type", "")),
+            }
+            for e in exc.errors()
+        ]
         err = ErrorResponse(
             error=ErrorDetail(
                 code="VALIDATION_ERROR",
                 message="Request payload failed schema validation.",
-                details={"errors": exc.errors()},
+                details={"errors": safe_errors},
             ),
             request_id=getattr(request.state, "request_id", None),
             timestamp_utc=datetime.now(UTC),

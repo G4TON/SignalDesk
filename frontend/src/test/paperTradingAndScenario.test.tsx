@@ -207,6 +207,14 @@ describe("Paper Trading & Evidence Sub-Tabs", () => {
       expect(tradeSpy).toHaveBeenCalledTimes(1);
       expect(screen.getByText(/Rejected: Position-size limit exceeded\./i)).toBeInTheDocument();
     });
+
+    // Reject fractional quantity on client before hitting backend
+    const qtyInput = screen.getByLabelText(/^Qty$/i);
+    await user.clear(qtyInput);
+    await user.type(qtyInput, "1.5");
+    await user.click(buyBtn);
+    expect(await screen.findByText(/Enter a whole positive share quantity\./i)).toBeInTheDocument();
+    expect(tradeSpy).toHaveBeenCalledTimes(1);
   });
 
   it("navigates Research sub-tabs, lazily loads audit, and creates isolated scenario", async () => {

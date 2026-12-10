@@ -158,10 +158,13 @@ def validate_external_url(
     if host in {"localhost", "metadata.google.internal"}:
         raise SSRFError("Local or cloud metadata hostnames are blocked")
 
-    # Direct IP literal check
+    # Direct & obfuscated IP literal check (blocks decimal 2130706433, octal 0177.0.0.1, hex, IPv6)
+    if host.isdigit() or re.fullmatch(r"(?:0x[0-9a-f]+|0[0-7]+|\d+)(?:\.(?:0x[0-9a-f]+|0[0-7]+|\d+)){0,3}", host, re.IGNORECASE):
+        raise SSRFError("Numeric or obfuscated IP literal URLs are blocked")
     try:
-        ipaddress.ip_address(host)
-        if _is_ip_unsafe(host):
+        ip_obj = ipaddress.ip_address(host)
+        mapped = getattr(ip_obj, "ipv4_mapped", None)
+        if _is_ip_unsafe(host) or (mapped is not None and _is_ip_unsafe(str(mapped))):
             raise SSRFError("Private, loopback, or reserved IP addresses are blocked")
         raise SSRFError("Raw IP literal URLs are not permitted for source verification")
     except ValueError as exc:

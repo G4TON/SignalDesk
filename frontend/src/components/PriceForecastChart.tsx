@@ -224,7 +224,7 @@ export function PriceForecastChart({ forecast, marketData }: PriceForecastChartP
           viewBox={`0 0 ${width} ${height}`}
           role="img"
           aria-labelledby={chartTitleId}
-          style={{ width: "100%", minWidth: 520, height: "auto", display: "block" }}
+          style={{ width: "100%", height: "auto", display: "block" }}
           onMouseLeave={() => setActiveIndex(null)}
         >
           {geometry.yTicks.map((val, idx) => {
@@ -241,14 +241,14 @@ export function PriceForecastChart({ forecast, marketData }: PriceForecastChartP
                   y1={y}
                   x2={width - pad.right}
                   y2={y}
-                  stroke="#1f2b3d"
+                  stroke="#1f1f23"
                   strokeDasharray="3 3"
                 />
                 <text
                   x={pad.left - 8}
                   y={y + 4}
                   textAnchor="end"
-                  fill="#93a8c4"
+                  fill="#a1a1aa"
                   fontSize="11"
                   fontFamily="IBM Plex Mono, monospace"
                 >
@@ -302,14 +302,14 @@ export function PriceForecastChart({ forecast, marketData }: PriceForecastChartP
             cx={geometry.points[0]?.cx ?? pad.left}
             cy={geometry.refY}
             r="5.5"
-            fill="#eef2f6"
-            stroke="#080c12"
+            fill="#f4f4f5"
+            stroke="#000000"
             strokeWidth="2"
           />
           <text
             x={(geometry.points[0]?.cx ?? pad.left) + 8}
             y={geometry.refY - 8}
-            fill="#eef2f6"
+            fill="#f4f4f5"
             fontSize="10.5"
             fontFamily="IBM Plex Mono, monospace"
           >
@@ -326,7 +326,7 @@ export function PriceForecastChart({ forecast, marketData }: PriceForecastChartP
                   y1={pad.top + geometry.plotH}
                   x2={item.cx}
                   y2={pad.top + geometry.plotH + 5}
-                  stroke="#475569"
+                  stroke="#3f3f46"
                 />
                 <text
                   x={item.cx}
@@ -338,7 +338,7 @@ export function PriceForecastChart({ forecast, marketData }: PriceForecastChartP
                         ? "end"
                         : "middle"
                   }
-                  fill="#93a8c4"
+                  fill="#a1a1aa"
                   fontSize="11"
                   fontFamily="IBM Plex Mono, monospace"
                 >

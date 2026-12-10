@@ -198,6 +198,14 @@ def revalidate_signal(
         )
 
     if latest_price is not None:
+        if current_state == SignalState.HOLD and latest_price >= signal.profit_target:
+            return transition_signal_state(
+                db,
+                signal=signal,
+                target_state=SignalState.EXIT_CONDITION_MET,
+                reason=f"Price ?{latest_price:.2f} reached profit target ?{signal.profit_target:.2f}.",
+                actor_user_id=None,
+            )
         if latest_price <= signal.risk_threshold and current_state in {
             SignalState.HOLD,
             SignalState.BUY_CONDITION_MET,

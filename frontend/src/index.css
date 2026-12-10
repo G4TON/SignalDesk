@@ -1,44 +1,44 @@
 :root {
-  --bg-canvas: #080c12;
-  --bg-panel: #0e141d;
-  --bg-elevated: #141c27;
-  --bg-subtle: #182230;
-  --border-subtle: #1f2b3d;
-  --border-strong: #2e3f57;
+  --bg-canvas: #000000;
+  --bg-panel: #09090b;
+  --bg-elevated: #111114;
+  --bg-subtle: #18181b;
+  --border-subtle: #222225;
+  --border-strong: #323238;
 
-  --text-primary: #eef2f6;
-  --text-secondary: #adc0d8;
-  --text-muted: #93a8c4;
+  --text-primary: #f4f4f5;
+  --text-secondary: #a1a1aa;
+  --text-muted: #9ca3af;
 
   --accent-primary: #38bdf8;
-  --accent-primary-bg: rgba(56, 189, 248, 0.12);
-  --accent-primary-border: rgba(56, 189, 248, 0.35);
+  --accent-primary-bg: rgba(56, 189, 248, 0.1);
+  --accent-primary-border: rgba(56, 189, 248, 0.32);
 
   --positive: #34d399;
-  --positive-bg: rgba(16, 185, 129, 0.12);
-  --positive-border: rgba(16, 185, 129, 0.35);
+  --positive-bg: rgba(16, 185, 129, 0.11);
+  --positive-border: rgba(16, 185, 129, 0.34);
 
   --negative: #f87171;
-  --negative-bg: rgba(239, 68, 68, 0.12);
-  --negative-border: rgba(239, 68, 68, 0.38);
+  --negative-bg: rgba(239, 68, 68, 0.11);
+  --negative-border: rgba(239, 68, 68, 0.36);
 
   --warning: #fbbf24;
-  --warning-bg: rgba(245, 158, 11, 0.12);
-  --warning-border: rgba(245, 158, 11, 0.38);
+  --warning-bg: rgba(245, 158, 11, 0.11);
+  --warning-border: rgba(245, 158, 11, 0.36);
 
   --scenario: #c084fc;
-  --scenario-bg: rgba(192, 132, 252, 0.12);
-  --scenario-border: rgba(192, 132, 252, 0.38);
+  --scenario-bg: rgba(192, 132, 252, 0.11);
+  --scenario-border: rgba(192, 132, 252, 0.36);
 
-  --neutral-bg: rgba(148, 163, 184, 0.12);
-  --neutral-border: rgba(148, 163, 184, 0.3);
+  --neutral-bg: rgba(161, 161, 170, 0.11);
+  --neutral-border: rgba(161, 161, 170, 0.28);
 
   --font-sans: "Inter", system-ui, -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif;
   --font-mono: "IBM Plex Mono", ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace;
 
-  --radius-sm: 6px;
-  --radius-md: 10px;
-  --radius-lg: 14px;
+  --radius-sm: 8px;
+  --radius-md: 12px;
+  --radius-lg: 16px;
 }
 
 *,
@@ -129,8 +129,8 @@ textarea {
   position: sticky;
   top: 0;
   z-index: 30;
-  background: rgba(8, 12, 18, 0.94);
-  backdrop-filter: blur(10px);
+  background: rgba(0, 0, 0, 0.88);
+  backdrop-filter: blur(12px);
   border-bottom: 1px solid var(--border-subtle);
 }
 
@@ -152,12 +152,12 @@ textarea {
 }
 
 .brand-mark {
-  width: 34px;
-  height: 34px;
+  width: 30px;
+  height: 30px;
   border-radius: 8px;
-  background: var(--accent-primary-bg);
-  border: 1px solid var(--accent-primary-border);
-  color: var(--accent-primary);
+  background: var(--bg-elevated);
+  border: 1px solid var(--border-strong);
+  color: var(--text-primary);
   display: flex;
   align-items: center;
   justify-content: center;
@@ -168,12 +168,14 @@ textarea {
   margin: 0;
   font-size: 16px;
   font-weight: 700;
-  letter-spacing: -0.01em;
+  letter-spacing: -0.02em;
 }
 
 .brand-subtitle {
   margin: 0;
-  font-size: 12px;
+  font-size: 11px;
+  font-weight: 500;
+  letter-spacing: 0.04em;
   color: var(--text-secondary);
 }
 
@@ -199,8 +201,8 @@ textarea {
   gap: 8px;
   padding: 8px 14px;
   border-radius: var(--radius-sm);
-  border: 1px solid var(--border-subtle);
-  background: var(--bg-panel);
+  border: 1px solid transparent;
+  background: transparent;
   color: var(--text-secondary);
   font-weight: 500;
   cursor: pointer;
@@ -213,9 +215,10 @@ textarea {
 }
 
 .nav-tab[aria-selected="true"] {
-  background: var(--accent-primary-bg);
-  border-color: var(--accent-primary-border);
-  color: var(--text-primary);
+  background: var(--bg-elevated);
+  border-color: var(--border-strong);
+  color: #ffffff;
+  font-weight: 600;
 }
 
 /* Main Layout */
@@ -232,7 +235,7 @@ textarea {
 
 .footer-bar {
   border-top: 1px solid var(--border-subtle);
-  background: var(--bg-panel);
+  background: var(--bg-canvas);
   padding: 14px 20px;
   font-size: 12px;
   color: var(--text-secondary);
@@ -275,9 +278,9 @@ textarea {
 }
 
 .subtab[aria-selected="true"] {
-  background: var(--accent-primary-bg);
-  border-color: var(--accent-primary-border);
-  color: var(--text-primary);
+  background: var(--bg-subtle);
+  border-color: var(--border-strong);
+  color: #ffffff;
   font-weight: 600;
 }
 
@@ -439,23 +442,23 @@ textarea {
 
 .btn:hover:not(:disabled) {
   background: var(--bg-subtle);
-  border-color: #465d7d;
+  border-color: #4b4b53;
 }
 
 .btn:disabled {
-  opacity: 0.55;
+  opacity: 0.5;
   cursor: not-allowed;
 }
 
 .btn-primary {
-  background: #0284c7;
-  border-color: #38bdf8;
-  color: #ffffff;
+  background: #f4f4f5;
+  border-color: #ffffff;
+  color: #09090b;
   font-weight: 600;
 }
 
 .btn-primary:hover:not(:disabled) {
-  background: #0369a1;
+  background: #ffffff;
 }
 
 .btn-lg {
@@ -677,7 +680,7 @@ details.accordion[open] summary {
   position: fixed;
   inset: 0;
   z-index: 60;
-  background: rgba(2, 6, 12, 0.78);
+  background: rgba(0, 0, 0, 0.84);
   display: flex;
   align-items: center;
   justify-content: center;

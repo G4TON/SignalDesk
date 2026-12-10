@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useMemo, useState } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { AlertTriangle, ArrowRight, RefreshCw, ShieldAlert } from "lucide-react";
 import { ApiError } from "../api/client";
 import { api } from "../api/endpoints";
@@ -87,8 +87,10 @@ export function SectionSignals({
   const [portfolios, setPortfolios] = useState<PaperPortfolioOut[]>([]);
   const [selectedPortfolioId, setSelectedPortfolioId] = useState<string>("");
   const [trades, setTrades] = useState<PaperTradeOut[]>([]);
+  const signalsReqIdRef = useRef(0);
 
   const fetchSignals = useCallback(async () => {
+    const reqId = ++signalsReqIdRef.current;
     setLoadingSignals(true);
     setSignalsError(null);
     try {
@@ -96,6 +98,7 @@ export function SectionSignals({
         run_scope: scopeFilter === "ALL" ? undefined : scopeFilter,
         instrument_id: instrumentFilter === "ALL" ? undefined : instrumentFilter,
       });
+      if (reqId !== signalsReqIdRef.current) return;
       setSignals(list);
       setSelectedSignalId((prev) => {
         if (prev && list.some((s) => s.signal_id === prev)) return prev;
@@ -106,11 +109,12 @@ export function SectionSignals({
         return list[0]?.signal_id ?? null;
       });
     } catch (err) {
+      if (reqId !== signalsReqIdRef.current) return;
       setSignalsError(
         err instanceof ApiError ? err.message : "Unable to fetch signals from backend.",
       );
     } finally {
-      setLoadingSignals(false);
+      if (reqId === signalsReqIdRef.current) setLoadingSignals(false);
     }
   }, [scopeFilter, instrumentFilter, selectedInstrumentId]);
 

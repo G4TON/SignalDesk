@@ -6,10 +6,10 @@ from sqlalchemy.orm import Session
 
 from app.api.deps import enforce_rate_limit, get_current_user
 from app.api.serializers import serialize_portfolio, serialize_trade
-from app.db.models import PaperPortfolio, PaperTrade, SignalRecord, User
+from app.db.models import PaperPortfolio, PaperTrade, ScenarioRun, SignalRecord, User
 from app.db.session import get_db
 from app.schemas.api import PaperPortfolioOut, PaperTradeOut, PaperTradeRequest
-from app.schemas.enums import RunScope, SignalState
+from app.schemas.enums import RunScope, ScenarioStatus, SignalState
 from app.services.market_data import resolve_instrument, seed_instruments_if_empty
 from app.services.paper_trading import (
     execute_paper_trade,
@@ -50,6 +50,13 @@ def submit_paper_trade(
         raise HTTPException(
             status_code=status.HTTP_403_FORBIDDEN, detail="Access denied to portfolio."
         )
+    if portfolio.run_scope == RunScope.SCENARIO.value and portfolio.scenario_id:
+        scen = db.get(ScenarioRun, portfolio.scenario_id)
+        if not scen or scen.status != ScenarioStatus.ACTIVE.value:
+            raise HTTPException(
+                status_code=status.HTTP_400_BAD_REQUEST,
+                detail="Cannot execute paper trades in an invalidated scenario portfolio.",
+            )
 
     seed_instruments_if_empty(db)
     inst = resolve_instrument(db, body.instrument_id)

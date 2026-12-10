@@ -17,6 +17,7 @@ from app.schemas.api import (
     ModelReliabilityResponse,
     OutcomeEvaluationRequest,
 )
+from app.schemas.enums import RunScope
 from app.services.audit import verify_audit_chain
 from app.services.reliability import get_latest_reliability, record_forecast_outcome
 
@@ -72,6 +73,11 @@ def evaluate_outcome(
     fct = db.get(ForecastRun, body.forecast_id)
     if not fct:
         raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Forecast run not found.")
+    if fct.run_scope != RunScope.BASELINE.value:
+        raise HTTPException(
+            status_code=status.HTTP_400_BAD_REQUEST,
+            detail="Only BASELINE forecasts can be evaluated for model reliability.",
+        )
     gen_ts = (
         fct.generated_at.replace(tzinfo=UTC)
         if fct.generated_at.tzinfo is None

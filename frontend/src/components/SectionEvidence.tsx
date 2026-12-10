@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useMemo, useState } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { RefreshCw } from "lucide-react";
 import { ApiError } from "../api/client";
 import { api } from "../api/endpoints";
@@ -62,8 +62,10 @@ export function SectionEvidence({
   const [twoStageFeedback, setTwoStageFeedback] = useState<Record<string, string>>({});
 
   const activeInstrumentId = selectedInstrumentId || instruments[0]?.instrument_id || "";
+  const loadReqIdRef = useRef(0);
 
   const loadEvidenceAndDebate = useCallback(async () => {
+    const reqId = ++loadReqIdRef.current;
     if (!activeInstrumentId) {
       setLoading(false);
       return;
@@ -75,18 +77,21 @@ export function SectionEvidence({
         api.getEvidenceOverview(activeInstrumentId),
         api.listSignals({ run_scope: "BASELINE", instrument_id: activeInstrumentId }).catch(() => []),
       ]);
+      if (reqId !== loadReqIdRef.current) return;
       setOverview(ev);
 
       if (sigs[0]) {
         const fct = await api.getForecast(sigs[0].forecast_id).catch(() => null);
+        if (reqId !== loadReqIdRef.current) return;
         setBaselineForecast(fct);
       } else {
         setBaselineForecast(null);
       }
     } catch (err) {
+      if (reqId !== loadReqIdRef.current) return;
       setError(err instanceof ApiError ? err.message : "Failed to load research evidence.");
     } finally {
-      setLoading(false);
+      if (reqId === loadReqIdRef.current) setLoading(false);
     }
   }, [activeInstrumentId]);
 

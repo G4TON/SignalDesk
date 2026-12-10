@@ -146,7 +146,10 @@ export function SectionScanner({
   async function handleRunScan() {
     setScanning(true);
     setError(null);
-    const idempotencyKey = `scan-${Date.now()}-${Math.random().toString(36).slice(2, 8)}`;
+    const idempotencyKey =
+      typeof crypto !== "undefined" && typeof crypto.randomUUID === "function"
+        ? crypto.randomUUID()
+        : `scan-${Date.now()}-${Math.random().toString(36).slice(2, 10)}`;
     try {
       const result = await api.startScan(
         { forecast_horizon: horizon, universe_filter: universeFilter },

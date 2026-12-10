@@ -43,13 +43,11 @@ export function Header({
       <div className="header-inner">
         <div className="brand-block">
           <div className="brand-mark" aria-hidden="true">
-            <Activity size={18} />
+            <Activity size={16} />
           </div>
-          <div>
+          <div className="row-wrap">
             <h1 className="brand-title">SignalDesk AI</h1>
-            <p className="brand-subtitle">
-              Indian Equity Research &amp; Educational Paper-Trading Intelligence (NSE / BSE)
-            </p>
+            <span className="brand-subtitle">NSE · BSE</span>
           </div>
         </div>
 
@@ -58,14 +56,6 @@ export function Header({
             <span className="badge badge-negative" role="status">
               <ShieldAlert size={12} aria-hidden="true" />
               Backend Offline
-            </span>
-          ) : health ? (
-            <span
-              className={`badge ${health.database_ok ? "badge-positive" : "badge-warning"}`}
-              role="status"
-            >
-              <Activity size={12} aria-hidden="true" />
-              API {health.status.toUpperCase()} · {health.model_version}
             </span>
           ) : null}
 

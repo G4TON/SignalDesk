@@ -179,7 +179,7 @@ def _build_llm_prompts(
             "claim_id": c.claim_id,
             "factual_status": c.factual_status,
             "evidence_confidence": c.evidence_confidence,
-            "text": c.sanitized_text[:400],
+            "text": c.sanitized_text[:400].replace("<", "[").replace(">", "]"),
         }
         for c in claims[:12]
     ]
