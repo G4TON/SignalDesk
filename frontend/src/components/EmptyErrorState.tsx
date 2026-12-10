@@ -1,5 +1,7 @@
+import { useEffect } from "react";
 import { AlertTriangle, Info, Loader2, RefreshCw } from "lucide-react";
 import { useLanguage } from "../context/LanguageContext";
+import { useVoice } from "../context/VoiceContext";
 
 interface ErrorBannerProps {
   title?: string;
@@ -17,8 +19,19 @@ export function ErrorBanner({
   onRetry,
 }: ErrorBannerProps) {
   const { language, t } = useLanguage();
+  const { autoVoiceEnabled, speak } = useVoice();
   const resolvedTitle =
     title ?? (language === "hi" ? "कार्रवाई पूरी नहीं हो सकी" : "Action could not be completed");
+
+  useEffect(() => {
+    if (autoVoiceEnabled && message) {
+      speak(`${resolvedTitle}. ${message}`, {
+        id: "error-alert",
+        language,
+        priority: "assertive",
+      });
+    }
+  }, [autoVoiceEnabled, language, message, resolvedTitle, speak]);
 
   return (
     <div className="banner banner-danger" role="alert" aria-live="assertive">

@@ -664,3 +664,16 @@ def test_adversarial_non_allowlist_verify_invalidated_rerun_and_cross_user_isola
         },
     )
     assert resurrect.status_code == 400
+
+    # 4. Cross-user forecast outcome tampering must fail with 403
+    tamper = client.post(
+        "/api/v1/reliability/evaluate",
+        headers=headers_a,
+        json={
+            "forecast_id": base_fct["forecast_id"],
+            "realized_price": 1.0,
+            "benchmark_return": 0.01,
+            "realized_at": "2027-02-01T00:00:00Z",
+        },
+    )
+    assert tamper.status_code == 403

@@ -6,6 +6,7 @@ import { ApiError } from "../api/client";
 import { api } from "../api/endpoints";
 import { VoiceBriefingButton } from "../components/VoiceBriefingButton";
 import { VoiceProvider } from "../context/VoiceContext";
+import { splitSpeechChunks, transliterateDevanagariToPhonetic } from "../utils/hindiPhonetics";
 
 describe("App Navigation, AuthModal & Accessibility", () => {
   it("renders skip link, drift guard banner, switches tabs, and supports Escape on AuthModal", async () => {
@@ -147,6 +148,112 @@ describe("App Navigation, AuthModal & Accessibility", () => {
     expect(cancelMock).toHaveBeenCalled();
     expect(screen.queryByRole("button", { name: "Stop" })).not.toBeInTheDocument();
     vi.unstubAllGlobals();
+  });
+
+  it("falls back to audible phonetic Hinglish when OS lacks Hindi TTS voice and uses native hi-IN when available", async () => {
+    const user = userEvent.setup();
+    const spokenUtterances: Array<{ text: string; lang: string; voiceName?: string }> = [];
+    class FakeUtterance {
+      text: string;
+      lang = "";
+      rate = 1;
+      voice: { lang: string; name: string } | null = null;
+      onend: (() => void) | null = null;
+      onerror: (() => void) | null = null;
+      constructor(t: string) {
+        this.text = t;
+      }
+    }
+    vi.stubGlobal("SpeechSynthesisUtterance", FakeUtterance);
+
+    // Case 1: OS has ONLY en-US English voice (no hi-IN voice installed)
+    Object.defineProperty(window, "speechSynthesis", {
+      value: {
+        speak: (u: FakeUtterance) => {
+          spokenUtterances.push({ text: u.text, lang: u.lang, voiceName: u.voice?.name });
+          u.onend?.();
+        },
+        cancel: vi.fn(),
+        getVoices: () => [{ lang: "en-US", name: "Microsoft David - English (United States)" }],
+      },
+      configurable: true,
+    });
+
+    const hindiLine = "यह शेयर ₹4,120 पर है और अनुमानित रिटर्न +2.4% है।";
+    const { rerender } = render(
+      <VoiceProvider>
+        <VoiceBriefingButton text={hindiLine} language="hi" label="सुनें टेस्ट" />
+      </VoiceProvider>,
+    );
+
+    await user.click(screen.getByRole("button", { name: "सुनें टेस्ट" }));
+    await waitFor(() => {
+      expect(spokenUtterances.length).toBeGreaterThanOrEqual(1);
+    });
+    expect(/[\u0900-\u097F]/.test(spokenUtterances[0]?.text ?? "")).toBe(false);
+    expect(spokenUtterances[0]?.text).toContain("rupaye");
+    expect(spokenUtterances[0]?.lang).toBe("en-IN");
+
+    // Case 2: OS has Google Hindi voice -> keeps pure Devanagari Hindi and selects hi-IN
+    spokenUtterances.length = 0;
+    Object.defineProperty(window, "speechSynthesis", {
+      value: {
+        speak: (u: FakeUtterance) => {
+          spokenUtterances.push({ text: u.text, lang: u.lang, voiceName: u.voice?.name });
+          u.onend?.();
+        },
+        cancel: vi.fn(),
+        getVoices: () => [
+          { lang: "en-US", name: "Microsoft David" },
+          { lang: "hi-IN", name: "Google हिन्दी" },
+        ],
+      },
+      configurable: true,
+    });
+
+    rerender(
+      <VoiceProvider>
+        <VoiceBriefingButton text="सर्वश्रेष्ठ अवसर खोजें पेज तैयार है।" language="hi" label="सुनें नेटिव" />
+      </VoiceProvider>,
+    );
+    await user.click(screen.getByRole("button", { name: "सुनें नेटिव" }));
+    await waitFor(() => {
+      expect(spokenUtterances.length).toBeGreaterThanOrEqual(1);
+    });
+    expect(spokenUtterances[0]?.text).toContain("सर्वश्रेष्ठ");
+    expect(spokenUtterances[0]?.voiceName).toBe("Google हिन्दी");
+
+    // Verify chunker and transliterator directly
+    expect(/[\u0900-\u097F]/.test(transliterateDevanagariToPhonetic(hindiLine))).toBe(false);
+    const chunks = splitSpeechChunks("Sentence one. Sentence two. Sentence three.", 25);
+    expect(chunks.length).toBeGreaterThanOrEqual(2);
+    vi.unstubAllGlobals();
+  });
+
+  it("opens Accessibility & Shortcuts modal and restores focus on close", async () => {
+    const user = userEvent.setup();
+    vi.spyOn(api, "getHealth").mockResolvedValue({
+      status: "ok",
+      service: "SignalDesk AI",
+      version: "0.1.0",
+      database_ok: true,
+      model_version: "signaldesk-model-v1.0.0",
+      formula_version: "deterministic-formula-v1.0.0",
+      signals_suspended: false,
+      timestamp_utc: "2026-12-10T04:00:00Z",
+    });
+    vi.spyOn(api, "getReliability").mockRejectedValue(new Error("none"));
+    vi.spyOn(api, "listInstruments").mockResolvedValue([]);
+    vi.spyOn(api, "listScans").mockResolvedValue([]);
+
+    render(<App />);
+    const a11yBtn = await screen.findByRole("button", { name: /Accessibility \(Alt\+H\)/i });
+    await user.click(a11yBtn);
+    expect(await screen.findByRole("dialog")).toBeInTheDocument();
+    expect(screen.getByText(/Alt \+ V/i)).toBeInTheDocument();
+    await user.keyboard("{Escape}");
+    expect(screen.queryByRole("dialog")).not.toBeInTheDocument();
+    expect(a11yBtn).toHaveFocus();
   });
 
   it("shows readable error banner when backend is offline", async () => {

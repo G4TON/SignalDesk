@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useState } from "react";
 import { ApiError, getStoredToken, setStoredToken, setUnauthorizedHandler } from "./api/client";
 import { api } from "./api/endpoints";
+import { AccessibilityModal } from "./components/AccessibilityModal";
 import { AuthModal } from "./components/AuthModal";
 import { ErrorBanner } from "./components/EmptyErrorState";
 import { Header, type ActiveSection } from "./components/Header";
@@ -19,7 +20,15 @@ import { NAV_LABELS } from "./utils/beginnerGuide";
 
 function AppContent() {
   const { language, setLanguage, t } = useLanguage();
-  const { autoVoiceEnabled, liveAnnouncement, livePriority, speak } = useVoice();
+  const {
+    autoVoiceEnabled,
+    setAutoVoiceEnabled,
+    liveAnnouncement,
+    livePriority,
+    speak,
+    stop,
+    speakCurrentPage,
+  } = useVoice();
 
   const [activeSection, setActiveSection] = useState<ActiveSection>("SCANNER");
   const [instruments, setInstruments] = useState<InstrumentOut[]>([]);
@@ -27,6 +36,7 @@ function AppContent() {
 
   const [user, setUser] = useState<UserPublic | null>(null);
   const [showAuthModal, setShowAuthModal] = useState(false);
+  const [showA11yModal, setShowA11yModal] = useState(false);
 
   const [health, setHealth] = useState<HealthResponse | null>(null);
   const [reliability, setReliability] = useState<ModelReliabilityResponse | null>(null);
@@ -73,6 +83,80 @@ function AppContent() {
     return () => setUnauthorizedHandler(null);
   }, [loadBootstrap]);
 
+  const handleSelectSection = useCallback(
+    (section: ActiveSection) => {
+      setActiveSection(section);
+      if (autoVoiceEnabled) {
+        window.setTimeout(() => {
+          speakCurrentPage(language);
+        }, 120);
+      }
+    },
+    [autoVoiceEnabled, language, speakCurrentPage],
+  );
+
+  // Global keyboard shortcuts for blind & low-vision users
+  useEffect(() => {
+    const onKeyDown = (e: KeyboardEvent) => {
+      if (e.key === "Escape" && !showAuthModal && !showA11yModal) {
+        stop();
+        return;
+      }
+      if (!e.altKey || e.ctrlKey || e.metaKey) return;
+      const key = e.key.toLowerCase();
+      if (key === "v") {
+        e.preventDefault();
+        const next = !autoVoiceEnabled;
+        setAutoVoiceEnabled(next);
+        if (next) speakCurrentPage(language);
+        else stop();
+      } else if (key === "r") {
+        e.preventDefault();
+        speakCurrentPage(language);
+      } else if (key === "s") {
+        e.preventDefault();
+        stop();
+      } else if (key === "l") {
+        e.preventDefault();
+        const nextLang = language === "en" ? "hi" : "en";
+        setLanguage(nextLang);
+        if (autoVoiceEnabled) {
+          speak(
+            nextLang === "hi"
+              ? "पूरी वेबसाइट हिंदी में बदल दी गई है।"
+              : "Switched entire website to English.",
+            { id: "lang-hotkey", language: nextLang },
+          );
+        }
+      } else if (key === "h") {
+        e.preventDefault();
+        setShowA11yModal((prev) => !prev);
+      } else if (key === "1") {
+        e.preventDefault();
+        handleSelectSection("SCANNER");
+      } else if (key === "2") {
+        e.preventDefault();
+        handleSelectSection("SIGNALS");
+      } else if (key === "3") {
+        e.preventDefault();
+        handleSelectSection("EVIDENCE");
+      }
+    };
+    window.addEventListener("keydown", onKeyDown);
+    return () => window.removeEventListener("keydown", onKeyDown);
+  }, [
+    autoVoiceEnabled,
+    handleSelectSection,
+    language,
+    setAutoVoiceEnabled,
+    setLanguage,
+    showA11yModal,
+    showAuthModal,
+    speak,
+    speakCurrentPage,
+    stop,
+  ]);
+
   async function handleLogout() {
     try {
       await api.logout();
@@ -81,19 +165,6 @@ function AppContent() {
     } finally {
       setStoredToken(null);
       setUser(null);
-    }
-  }
-
-  function speakSectionGuide(section: ActiveSection) {
-    const key =
-      section === "SCANNER" ? "scanner" : section === "SIGNALS" ? "signals" : "evidence";
-    speak(t.header.tabGuides[key], { id: "page-guide", language });
-  }
-
-  function handleSelectSection(section: ActiveSection) {
-    setActiveSection(section);
-    if (autoVoiceEnabled) {
-      speakSectionGuide(section);
     }
   }
 
@@ -128,13 +199,16 @@ function AppContent() {
         healthError={bootstrapError}
         language={language}
         onChangeLanguage={setLanguage}
-        onSpeakPage={() => speakSectionGuide(activeSection)}
+        onSpeakPage={() => speakCurrentPage(language)}
+        onOpenAccessibility={() => setShowA11yModal(true)}
       />
 
       <main id="main-content" className="main-content" tabIndex={-1}>
         {bootstrapError ? (
           <ErrorBanner
-            title={language === "hi" ? "बैकएंड कनेक्शन उपलब्ध नहीं" : "Backend Connection Unavailable"}
+            title={
+              language === "hi" ? "बैकएंड कनेक्शन उपलब्ध नहीं" : "Backend Connection Unavailable"
+            }
             message={bootstrapError}
             onRetry={() => void loadBootstrap()}
           />
@@ -196,6 +270,8 @@ function AppContent() {
           onAuthenticated={(u) => setUser(u)}
         />
       ) : null}
+
+      {showA11yModal ? <AccessibilityModal onClose={() => setShowA11yModal(false)} /> : null}
     </div>
   );
 }

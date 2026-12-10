@@ -79,8 +79,9 @@ textarea {
 }
 
 :focus-visible {
-  outline: 2px solid var(--accent-primary);
+  outline: 3px solid var(--accent-primary);
   outline-offset: 2px;
+  box-shadow: 0 0 0 5px rgba(56, 189, 248, 0.25);
 }
 
 .sr-only {

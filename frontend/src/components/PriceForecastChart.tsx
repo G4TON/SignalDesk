@@ -1,7 +1,10 @@
 import { useId, useMemo, useRef, useState } from "react";
 import { useLanguage } from "../context/LanguageContext";
+import { useVoice } from "../context/VoiceContext";
 import type { ForecastOut, ForecastPoint, MarketDataRecordOut } from "../types/api";
+import { buildChartVoiceBrief } from "../utils/beginnerGuide";
 import { formatInr, formatPct, formatSignedPct, formatTimestampIst } from "../utils/format";
+import { VoiceBriefingButton } from "./VoiceBriefingButton";
 
 interface PriceForecastChartProps {
   forecast: ForecastOut | null;
@@ -31,6 +34,7 @@ function isValidForecastPoint(pt: ForecastPoint): boolean {
  */
 export function PriceForecastChart({ forecast, marketData }: PriceForecastChartProps) {
   const { language, t } = useLanguage();
+  const { autoVoiceEnabled, speak } = useVoice();
   const chartTitleId = useId();
   const [activeIndex, setActiveIndex] = useState<number | null>(null);
   const [showDataTable, setShowDataTable] = useState(false);
@@ -149,6 +153,11 @@ export function PriceForecastChart({ forecast, marketData }: PriceForecastChartP
           {marketData?.is_cached_fallback ? (
             <span className="badge badge-warning">{t.chart.fallbackBadge}</span>
           ) : null}
+          <VoiceBriefingButton
+            text={buildChartVoiceBrief(forecast, language)}
+            language={language}
+            label={t.chart.speakChartBtn}
+          />
           <button
             type="button"
             className="btn btn-sm"
@@ -384,19 +393,31 @@ export function PriceForecastChart({ forecast, marketData }: PriceForecastChartP
                   onMouseEnter={() => setActiveIndex(idx)}
                   onFocus={() => setActiveIndex(idx)}
                   onKeyDown={(e) => {
+                    const announceIdx = (targetIdx: number) => {
+                      const targetPt = geometry.series[targetIdx];
+                      if (!targetPt || !autoVoiceEnabled) return;
+                      const spoken =
+                        language === "hi"
+                          ? `दिन +${targetPt.day_offset}: मुख्य अनुमान ${formatInr(targetPt.central_price)}, सीमा ${formatInr(targetPt.lower_price)} से ${formatInr(targetPt.upper_price)}, गिरावट ${formatInr(targetPt.downside_price)}`
+                          : `Day +${targetPt.day_offset}: Central ${formatInr(targetPt.central_price)}, band ${formatInr(targetPt.lower_price)} to ${formatInr(targetPt.upper_price)}, downside ${formatInr(targetPt.downside_price)}`;
+                      speak(spoken, { id: "chart-point", language });
+                    };
                     if (e.key === "ArrowRight") {
                       e.preventDefault();
                       const next = Math.min(geometry.points.length - 1, idx + 1);
                       pointRefs.current[next]?.focus();
                       setActiveIndex(next);
+                      announceIdx(next);
                     } else if (e.key === "ArrowLeft") {
                       e.preventDefault();
                       const prev = Math.max(0, idx - 1);
                       pointRefs.current[prev]?.focus();
                       setActiveIndex(prev);
+                      announceIdx(prev);
                     } else if (e.key === "Enter" || e.key === " ") {
                       e.preventDefault();
                       setActiveIndex(idx);
+                      announceIdx(idx);
                     }
                   }}
                   onBlur={() => setActiveIndex(null)}

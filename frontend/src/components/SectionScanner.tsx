@@ -10,7 +10,11 @@ import type {
   ScanCoverageOut,
   ScanResultOut,
 } from "../types/api";
-import { buildScannerVoiceBrief, type AppLanguage } from "../utils/beginnerGuide";
+import {
+  buildPageBriefScanner,
+  buildScannerVoiceBrief,
+  type AppLanguage,
+} from "../utils/beginnerGuide";
 import {
   formatInteger,
   formatSignedPct,
@@ -38,7 +42,7 @@ export function SectionScanner({
   language: langProp,
 }: SectionScannerProps) {
   const { language: ctxLang, t } = useLanguage();
-  const { autoVoiceEnabled, speak, announce } = useVoice();
+  const { autoVoiceEnabled, speak, announce, registerPageNarrator } = useVoice();
   const language = langProp ?? ctxLang;
 
   const [horizon, setHorizon] = useState<"7D" | "30D" | "90D">("30D");
@@ -201,6 +205,14 @@ export function SectionScanner({
   }
 
   const coverage = coverageDetail ?? activeScan?.coverage ?? null;
+
+  useEffect(() => {
+    registerPageNarrator(() =>
+      buildPageBriefScanner(activeScan, coverage, winnerForecast, language),
+    );
+    return () => registerPageNarrator(null);
+  }, [activeScan, coverage, language, registerPageNarrator, winnerForecast]);
+
   const isCompleted = activeScan?.status === "COMPLETED";
   const isIncomplete =
     activeScan?.status === "PENDING" ||

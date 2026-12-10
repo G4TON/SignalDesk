@@ -136,6 +136,6 @@ def store_idempotency(
 
 
 def get_idempotency_key(
-    idempotency_key: str | None = Header(default=None, alias="Idempotency-Key"),
+    idempotency_key: str | None = Header(default=None, alias="Idempotency-Key", max_length=128),
 ) -> str | None:
-    return idempotency_key
+    return idempotency_key.strip() if idempotency_key and idempotency_key.strip() else None

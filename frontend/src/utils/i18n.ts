@@ -31,6 +31,12 @@ export interface UiDictionary {
     voiceGuideOn: string;
     voiceGuideOff: string;
     speakPage: string;
+    stopVoice: string;
+    speedLabel: string;
+    speedSlow: string;
+    speedNormal: string;
+    speedFast: string;
+    shortcutsBtn: string;
     voiceUnavailable: string;
     languageGroupLabel: string;
     hindiVoiceHint: string;
@@ -252,6 +258,7 @@ export interface UiDictionary {
     bandWord: string;
     downsideWord: string;
     fallbackBadge: string;
+    speakChartBtn: string;
   };
   evidence: {
     title: string;
@@ -427,6 +434,16 @@ export interface UiDictionary {
     securityStatuses: Record<SecurityStatus, string>;
     scopes: Record<RunScope, string>;
   };
+  accessibility: {
+    title: string;
+    intro: string;
+    closeLabel: string;
+    colShortcut: string;
+    colAction: string;
+    srNote: string;
+    doneBtn: string;
+    shortcuts: Array<{ keys: string; desc: string }>;
+  };
 }
 
 export const DICTIONARY: Record<AppLanguage, UiDictionary> = {
@@ -454,10 +471,16 @@ export const DICTIONARY: Record<AppLanguage, UiDictionary> = {
       voiceGuideOn: "Voice Guide: ON",
       voiceGuideOff: "Voice Guide: OFF",
       speakPage: "Speak Page",
+      stopVoice: "Stop Voice",
+      speedLabel: "Speed",
+      speedSlow: "Slow (0.85x)",
+      speedNormal: "Normal (1x)",
+      speedFast: "Fast (1.2x)",
+      shortcutsBtn: "Accessibility (Alt+H)",
       voiceUnavailable: "Voice N/A",
       languageGroupLabel: "Language",
       hindiVoiceHint:
-        "Hindi system voice is not installed in this browser; screen reader support remains active.",
+        "No OS Hindi speech voice detected — audible Hinglish voice fallback will be used while screen reader labels remain pure Hindi.",
       tabs: {
         scanner: "Find Best Opportunity",
         signals: "Buy / Sell Signals",
@@ -684,6 +707,7 @@ export const DICTIONARY: Record<AppLanguage, UiDictionary> = {
       bandWord: "Band",
       downsideWord: "Downside",
       fallbackBadge: "Cached Snapshot Fallback",
+      speakChartBtn: "Speak Chart",
     },
     evidence: {
       title: "Research & Evidence",
@@ -895,6 +919,25 @@ export const DICTIONARY: Record<AppLanguage, UiDictionary> = {
         SCENARIO: "SCENARIO (HYPOTHETICAL)",
       },
     },
+    accessibility: {
+      title: "Accessibility, Screen Reader & Voice Shortcuts",
+      intro:
+        "Use keyboard shortcuts or Voice Guide to navigate every stock scan, signal, chart, news verification, and paper trade without visual reliance.",
+      closeLabel: "Close accessibility guide",
+      colShortcut: "Shortcut",
+      colAction: "Action",
+      srNote: "Full NVDA / JAWS / TalkBack / VoiceOver live announcements enabled.",
+      doneBtn: "Done",
+      shortcuts: [
+        { keys: "Alt + V", desc: "Turn automatic Voice Guide ON or OFF" },
+        { keys: "Alt + R", desc: "Read the complete current screen and figures aloud" },
+        { keys: "Alt + S / Esc", desc: "Stop speaking immediately" },
+        { keys: "Alt + L", desc: "Switch full website language between English and Hindi" },
+        { keys: "Alt + 1 / 2 / 3", desc: "Jump to Scanner, Signals, or Research & Evidence" },
+        { keys: "Alt + H", desc: "Open or close this Accessibility & Shortcuts guide" },
+        { keys: "Left / Right Arrows", desc: "Move across tabs and inspect chart forecast days" },
+      ],
+    },
   },
   hi: {
     common: {
@@ -920,10 +963,16 @@ export const DICTIONARY: Record<AppLanguage, UiDictionary> = {
       voiceGuideOn: "आवाज़ गाइड: चालू",
       voiceGuideOff: "आवाज़ गाइड: बंद",
       speakPage: "पेज सुनें",
+      stopVoice: "आवाज़ रोकें",
+      speedLabel: "गति",
+      speedSlow: "धीमी (0.85x)",
+      speedNormal: "सामान्य (1x)",
+      speedFast: "तेज़ (1.2x)",
+      shortcutsBtn: "सुलभता मदद (Alt+H)",
       voiceUnavailable: "आवाज़ अनुपलब्ध",
       languageGroupLabel: "भाषा चुनें",
       hindiVoiceHint:
-        "इस ब्राउज़र में हिंदी वॉइस इंस्टॉल नहीं है; स्क्रीन रीडर हिंदी पाठ पढ़ सकता है।",
+        "सिस्टम में हिंदी वॉइस नहीं मिली — सुनने के लिए स्पष्ट हिंग्लिश वॉइस चलेगी और स्क्रीन रीडर पर शुद्ध हिंदी रहेगी।",
       tabs: {
         scanner: "सर्वश्रेष्ठ अवसर खोजें",
         signals: "खरीद / बिक्री संकेत",
@@ -1152,6 +1201,7 @@ export const DICTIONARY: Record<AppLanguage, UiDictionary> = {
       bandWord: "सीमा",
       downsideWord: "गिरावट",
       fallbackBadge: "कैश स्नैपशॉट बैकअप",
+      speakChartBtn: "चार्ट सुनें",
     },
     evidence: {
       title: "शोध एवं प्रमाण",
@@ -1362,6 +1412,25 @@ export const DICTIONARY: Record<AppLanguage, UiDictionary> = {
         BASELINE: "मुख्य प्रमाणित (BASELINE)",
         SCENARIO: "काल्पनिक (SCENARIO)",
       },
+    },
+    accessibility: {
+      title: "दृष्टिबाधित उपयोगकर्ता सहायता एवं कीबोर्ड शॉर्टकट",
+      intro:
+        "कीबोर्ड शॉर्टकट या आवाज़ गाइड की मदद से बिना स्क्रीन देखे भी पूरा शेयर स्कैन, संकेत, चार्ट, समाचार जांच और पेपर ट्रेडिंग उपयोग करें।",
+      closeLabel: "सुलभता सहायता बंद करें",
+      colShortcut: "शॉर्टकट",
+      colAction: "कार्य",
+      srNote: "NVDA / JAWS / TalkBack स्क्रीन रीडर लाइव घोषणाएं सक्रिय हैं।",
+      doneBtn: "ठीक है",
+      shortcuts: [
+        { keys: "Alt + V", desc: "स्वचालित आवाज़ गाइड चालू या बंद करें" },
+        { keys: "Alt + R", desc: "पूरे वर्तमान पेज और सभी आंकड़ों को सुनें" },
+        { keys: "Alt + S / Esc", desc: "बोलना तुरंत रोकें" },
+        { keys: "Alt + L", desc: "पूरी वेबसाइट की भाषा हिंदी और अंग्रेजी के बीच बदलें" },
+        { keys: "Alt + 1 / 2 / 3", desc: "स्कैनर, संकेत, या शोध एवं प्रमाण पेज पर जाएं" },
+        { keys: "Alt + H", desc: "यह सुलभता और शॉर्टकट मदद विंडो खोलें या बंद करें" },
+        { keys: "Left / Right Arrows", desc: "टैब बदलें और चार्ट की भविष्य की कीमतें सुनें" },
+      ],
     },
   },
 };

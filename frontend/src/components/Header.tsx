@@ -1,11 +1,14 @@
+import { useRef } from "react";
 import {
   Activity,
   BarChart3,
   FileSearch,
+  Keyboard,
   LogIn,
   LogOut,
   Radar,
   ShieldAlert,
+  Square,
   UserCheck,
   Volume2,
   VolumeX,
@@ -29,11 +32,14 @@ interface HeaderProps {
   language?: AppLanguage;
   onChangeLanguage?: (lang: AppLanguage) => void;
   onSpeakPage?: () => void;
+  onOpenAccessibility?: () => void;
 }
 
+const SECTION_ORDER: ActiveSection[] = ["SCANNER", "SIGNALS", "EVIDENCE"];
+
 /**
- * Sticky institutional header with global Voice Guide controls, full EN/Hindi switcher,
- * drift guard alerts, authentication, and 3-section navigation.
+ * Sticky institutional header with global Voice Guide, speech speed, keyboard shortcuts guide,
+ * full EN/Hindi switcher, drift guard alerts, authentication, and WAI-ARIA tablist navigation.
  */
 export function Header({
   activeSection,
@@ -47,17 +53,22 @@ export function Header({
   language: langProp,
   onChangeLanguage,
   onSpeakPage,
+  onOpenAccessibility,
 }: HeaderProps) {
   const { language: ctxLang, setLanguage: ctxSetLanguage, t } = useLanguage();
   const {
     speechSupported,
     autoVoiceEnabled,
     setAutoVoiceEnabled,
+    speechRate,
+    setSpeechRate,
+    activeSpeakerId,
     hasHindiVoice,
     speak,
     stop,
   } = useVoice();
 
+  const tabRefs = useRef<Array<HTMLButtonElement | null>>([]);
   const language = langProp ?? ctxLang;
   const applyLanguage = onChangeLanguage ?? ctxSetLanguage;
   const signalsSuspended = Boolean(health?.signals_suspended || reliability?.signals_suspended);
@@ -66,17 +77,17 @@ export function Header({
     const next = !autoVoiceEnabled;
     setAutoVoiceEnabled(next);
     if (next) {
-      const guideKey =
-        activeSection === "SCANNER"
-          ? "scanner"
-          : activeSection === "SIGNALS"
-            ? "signals"
-            : "evidence";
       const prefix =
-        language === "hi"
-          ? "आवाज़ गाइड चालू हो गया है। "
-          : "Voice guide enabled. ";
-      speak(prefix + t.header.tabGuides[guideKey], { id: "global-guide", language });
+        language === "hi" ? "आवाज़ गाइड चालू हो गया है। " : "Voice guide enabled. ";
+      if (onSpeakPage) {
+        const guideKey =
+          activeSection === "SCANNER"
+            ? "scanner"
+            : activeSection === "SIGNALS"
+              ? "signals"
+              : "evidence";
+        speak(prefix + t.header.tabGuides[guideKey], { id: "global-guide", language });
+      }
     } else {
       stop();
     }
@@ -91,6 +102,22 @@ export function Header({
           : "Switched entire website to English.",
         { id: "global-guide", language: nextLang },
       );
+    }
+  }
+
+  function handleTabKeyDown(e: React.KeyboardEvent, currentIndex: number) {
+    let nextIdx: number | null = null;
+    if (e.key === "ArrowRight") nextIdx = (currentIndex + 1) % SECTION_ORDER.length;
+    else if (e.key === "ArrowLeft")
+      nextIdx = (currentIndex - 1 + SECTION_ORDER.length) % SECTION_ORDER.length;
+    else if (e.key === "Home") nextIdx = 0;
+    else if (e.key === "End") nextIdx = SECTION_ORDER.length - 1;
+    if (nextIdx === null) return;
+    e.preventDefault();
+    const nextSection = SECTION_ORDER[nextIdx];
+    if (nextSection) {
+      onSelectSection(nextSection);
+      tabRefs.current[nextIdx]?.focus();
     }
   }
 
@@ -138,9 +165,7 @@ export function Header({
             ) : (
               <VolumeX size={13} aria-hidden="true" />
             )}
-            <span>
-              {autoVoiceEnabled ? t.header.voiceGuideOn : t.header.voiceGuideOff}
-            </span>
+            <span>{autoVoiceEnabled ? t.header.voiceGuideOn : t.header.voiceGuideOff}</span>
           </button>
 
           {onSpeakPage ? (
@@ -152,6 +177,34 @@ export function Header({
             >
               <Volume2 size={13} aria-hidden="true" />
               <span>{t.header.speakPage}</span>
+            </button>
+          ) : null}
+
+          {activeSpeakerId !== null ? (
+            <button type="button" className="btn btn-sm btn-warning" onClick={stop}>
+              <Square size={12} aria-hidden="true" />
+              <span>{t.header.stopVoice}</span>
+            </button>
+          ) : null}
+
+          {autoVoiceEnabled ? (
+            <select
+              aria-label={t.header.speedLabel}
+              className="select"
+              style={{ width: "auto", padding: "4px 8px", fontSize: 12 }}
+              value={String(speechRate)}
+              onChange={(e) => setSpeechRate(Number(e.target.value))}
+            >
+              <option value="0.85">{t.header.speedSlow}</option>
+              <option value="0.96">{t.header.speedNormal}</option>
+              <option value="1.2">{t.header.speedFast}</option>
+            </select>
+          ) : null}
+
+          {onOpenAccessibility ? (
+            <button type="button" className="btn btn-sm" onClick={onOpenAccessibility}>
+              <Keyboard size={13} aria-hidden="true" />
+              <span>{t.header.shortcutsBtn}</span>
             </button>
           ) : null}
 
@@ -196,39 +249,54 @@ export function Header({
 
       <nav className="nav-bar" aria-label="Primary Sections" role="tablist">
         <button
+          ref={(el) => {
+            tabRefs.current[0] = el;
+          }}
           id="tab-scanner"
           type="button"
           role="tab"
           className="nav-tab"
+          tabIndex={activeSection === "SCANNER" ? 0 : -1}
           aria-selected={activeSection === "SCANNER"}
           aria-controls="panel-scanner"
           onClick={() => onSelectSection("SCANNER")}
+          onKeyDown={(e) => handleTabKeyDown(e, 0)}
         >
           <Radar size={15} aria-hidden="true" />
           <span>{t.header.tabs.scanner}</span>
         </button>
 
         <button
+          ref={(el) => {
+            tabRefs.current[1] = el;
+          }}
           id="tab-signals"
           type="button"
           role="tab"
           className="nav-tab"
+          tabIndex={activeSection === "SIGNALS" ? 0 : -1}
           aria-selected={activeSection === "SIGNALS"}
           aria-controls="panel-signals"
           onClick={() => onSelectSection("SIGNALS")}
+          onKeyDown={(e) => handleTabKeyDown(e, 1)}
         >
           <BarChart3 size={15} aria-hidden="true" />
           <span>{t.header.tabs.signals}</span>
         </button>
 
         <button
+          ref={(el) => {
+            tabRefs.current[2] = el;
+          }}
           id="tab-evidence"
           type="button"
           role="tab"
           className="nav-tab"
+          tabIndex={activeSection === "EVIDENCE" ? 0 : -1}
           aria-selected={activeSection === "EVIDENCE"}
           aria-controls="panel-evidence"
           onClick={() => onSelectSection("EVIDENCE")}
+          onKeyDown={(e) => handleTabKeyDown(e, 2)}
         >
           <FileSearch size={15} aria-hidden="true" />
           <span>{t.header.tabs.evidence}</span>

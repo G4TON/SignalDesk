@@ -15,7 +15,7 @@ import type {
   SecurityStatus,
   UserPublic,
 } from "../types/api";
-import type { AppLanguage } from "../utils/beginnerGuide";
+import { buildPageBriefEvidence, type AppLanguage } from "../utils/beginnerGuide";
 import { EmptyStatePanel, ErrorBanner, LoadingPanel } from "./EmptyErrorState";
 import { TwoStageConfirmModal } from "./TwoStageConfirmModal";
 import { AuditReliabilityPanel } from "./evidence/AuditReliabilityPanel";
@@ -52,8 +52,9 @@ export function SectionEvidence({
   language: langProp,
 }: SectionEvidenceProps) {
   const { language: ctxLang, t } = useLanguage();
-  const { autoVoiceEnabled, speak } = useVoice();
+  const { autoVoiceEnabled, speak, registerPageNarrator } = useVoice();
   const language = langProp ?? ctxLang;
+  const subtabRefs = useRef<Array<HTMLButtonElement | null>>([]);
 
   const [subTab, setSubTab] = useState<EvidenceTab>("CLAIMS");
   const [overview, setOverview] = useState<EvidenceOverviewResponse | null>(null);
@@ -153,6 +154,43 @@ export function SectionEvidence({
     if (autoVoiceEnabled) speak(spokenLabel, { id: "ev-subtab", language });
   }
 
+  useEffect(() => {
+    registerPageNarrator(() =>
+      buildPageBriefEvidence(
+        activeInstrumentId,
+        subTab,
+        overview?.claims ?? [],
+        overview,
+        baselineForecast,
+        language,
+      ),
+    );
+    return () => registerPageNarrator(null);
+  }, [activeInstrumentId, baselineForecast, language, overview, registerPageNarrator, subTab]);
+
+  const subtabOrder: Array<{ id: EvidenceTab; label: string }> = [
+    { id: "CLAIMS", label: t.evidence.tabClaims },
+    { id: "DEBATE", label: t.evidence.tabDebate },
+    { id: "SCENARIOS", label: t.evidence.tabScenarios },
+    { id: "AUDIT", label: t.evidence.tabAudit },
+  ];
+
+  function handleSubTabKeyDown(e: React.KeyboardEvent, idx: number) {
+    let nextIdx: number | null = null;
+    if (e.key === "ArrowRight") nextIdx = (idx + 1) % subtabOrder.length;
+    else if (e.key === "ArrowLeft")
+      nextIdx = (idx - 1 + subtabOrder.length) % subtabOrder.length;
+    else if (e.key === "Home") nextIdx = 0;
+    else if (e.key === "End") nextIdx = subtabOrder.length - 1;
+    if (nextIdx === null) return;
+    e.preventDefault();
+    const nextTab = subtabOrder[nextIdx];
+    if (nextTab) {
+      switchSubTab(nextTab.id, nextTab.label);
+      subtabRefs.current[nextIdx]?.focus();
+    }
+  }
+
   return (
     <section className="stack-md" aria-labelledby="evidence-heading">
       <div className="panel stack-md">
@@ -205,46 +243,66 @@ export function SectionEvidence({
 
         <div className="subtabs" role="tablist" aria-label="Research Views">
           <button
+            ref={(el) => {
+              subtabRefs.current[0] = el;
+            }}
             id="subtab-claims"
             type="button"
             role="tab"
             className="subtab"
+            tabIndex={subTab === "CLAIMS" ? 0 : -1}
             aria-selected={subTab === "CLAIMS"}
             aria-controls="subpanel-claims"
             onClick={() => switchSubTab("CLAIMS", t.evidence.tabClaims)}
+            onKeyDown={(e) => handleSubTabKeyDown(e, 0)}
           >
             {t.evidence.tabClaims} ({filteredClaims.length})
           </button>
           <button
+            ref={(el) => {
+              subtabRefs.current[1] = el;
+            }}
             id="subtab-debate"
             type="button"
             role="tab"
             className="subtab"
+            tabIndex={subTab === "DEBATE" ? 0 : -1}
             aria-selected={subTab === "DEBATE"}
             aria-controls="subpanel-debate"
             onClick={() => switchSubTab("DEBATE", t.evidence.tabDebate)}
+            onKeyDown={(e) => handleSubTabKeyDown(e, 1)}
           >
             {t.evidence.tabDebate}
           </button>
           <button
+            ref={(el) => {
+              subtabRefs.current[2] = el;
+            }}
             id="subtab-scenarios"
             type="button"
             role="tab"
             className="subtab"
+            tabIndex={subTab === "SCENARIOS" ? 0 : -1}
             aria-selected={subTab === "SCENARIOS"}
             aria-controls="subpanel-scenarios"
             onClick={() => switchSubTab("SCENARIOS", t.evidence.tabScenarios)}
+            onKeyDown={(e) => handleSubTabKeyDown(e, 2)}
           >
             {t.evidence.tabScenarios}
           </button>
           <button
+            ref={(el) => {
+              subtabRefs.current[3] = el;
+            }}
             id="subtab-audit"
             type="button"
             role="tab"
             className="subtab"
+            tabIndex={subTab === "AUDIT" ? 0 : -1}
             aria-selected={subTab === "AUDIT"}
             aria-controls="subpanel-audit"
             onClick={() => switchSubTab("AUDIT", t.evidence.tabAudit)}
+            onKeyDown={(e) => handleSubTabKeyDown(e, 3)}
           >
             {t.evidence.tabAudit}
           </button>

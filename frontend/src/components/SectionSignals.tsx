@@ -18,6 +18,7 @@ import type {
 } from "../types/api";
 import {
   BEGINNER_GLOSSARY,
+  buildPageBriefSignals,
   buildSignalVoiceBrief,
   PLAIN_STATE_HINTS,
   type AppLanguage,
@@ -65,7 +66,7 @@ export function SectionSignals({
   language: langProp,
 }: SectionSignalsProps) {
   const { language: ctxLang, t } = useLanguage();
-  const { autoVoiceEnabled, speak } = useVoice();
+  const { autoVoiceEnabled, speak, registerPageNarrator } = useVoice();
   const language = langProp ?? ctxLang;
 
   const [scopeFilter, setScopeFilter] = useState<"ALL" | RunScope>("ALL");
@@ -237,6 +238,28 @@ export function SectionSignals({
 
   const activePortfolio =
     portfolios.find((p) => p.portfolio_id === selectedPortfolioId) ?? portfolios[0] ?? null;
+
+  useEffect(() => {
+    registerPageNarrator(() =>
+      buildPageBriefSignals(
+        selectedSignal,
+        selectedInstrument?.company_name,
+        forecast,
+        marketData,
+        activePortfolio,
+        language,
+      ),
+    );
+    return () => registerPageNarrator(null);
+  }, [
+    activePortfolio,
+    forecast,
+    language,
+    marketData,
+    registerPageNarrator,
+    selectedInstrument?.company_name,
+    selectedSignal,
+  ]);
 
   const finalPoint =
     forecast && forecast.projected_series.length > 0
