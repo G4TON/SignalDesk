@@ -17,7 +17,7 @@ from alembic.config import Config as AlembicConfig  # noqa: E402
 from fastapi import FastAPI, HTTPException, Request, status  # noqa: E402
 from fastapi.exceptions import RequestValidationError  # noqa: E402
 from fastapi.middleware.cors import CORSMiddleware  # noqa: E402
-from fastapi.responses import FileResponse, JSONResponse  # noqa: E402
+from fastapi.responses import FileResponse, HTMLResponse, JSONResponse  # noqa: E402
 from fastapi.staticfiles import StaticFiles  # noqa: E402
 from sqlalchemy import inspect, text  # noqa: E402
 
@@ -104,10 +104,25 @@ def _register_frontend_routes(app: FastAPI, *, prefix: str, app_name: str) -> No
         app.mount("/assets", StaticFiles(directory=str(assets_dir)), name="frontend-assets")
 
     @app.get("/", include_in_schema=False)
-    def root_entrypoint():
+    def root_entrypoint(request: Request):
         index_file = frontend_dist / "index.html"
         if index_file.is_file():
             return FileResponse(index_file)
+        if "text/html" in (request.headers.get("accept") or "").lower():
+            return HTMLResponse(
+                "<!doctype html><html><head><title>SignalDesk AI API</title>"
+                "<style>body{background:#090b10;color:#e2e8f0;font-family:system-ui,sans-serif;"
+                "display:flex;align-items:center;justify-content:center;min-height:100vh;margin:0}"
+                ".card{max-width:520px;padding:28px;border:1px solid #1e293b;border-radius:14px;background:#0f172a}"
+                "a{color:#38bdf8;text-decoration:none}a:hover{text-decoration:underline}</style></head>"
+                "<body><div class='card'><h2>SignalDesk AI — API Backend Live</h2>"
+                "<p>Educational Indian stock research, verification, and paper-trading API is running.</p>"
+                "<p><a href='/docs'>Interactive API Docs (/docs)</a> · "
+                "<a href='/api/v1/health'>Health Check (/api/v1/health)</a></p>"
+                "<p style='font-size:13px;color:#94a3b8'>To host the React UI on Vercel, deploy a Vite project "
+                "with Root Directory set to <code>frontend</code> and <code>VITE_API_BASE_URL</code> set to this URL.</p>"
+                "</div></body></html>"
+            )
         return JSONResponse(
             {
                 "service": app_name,
