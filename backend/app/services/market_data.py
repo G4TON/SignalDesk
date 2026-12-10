@@ -6,6 +6,7 @@ import logging
 import time
 from dataclasses import dataclass
 from datetime import UTC, date, datetime, timedelta
+from threading import Lock
 from typing import Any
 from zoneinfo import ZoneInfo
 
@@ -231,25 +232,29 @@ class ProviderCircuitBreaker:
         self.cooldown_seconds = cooldown_seconds
         self._failures: dict[str, int] = {}
         self._open_until: dict[str, float] = {}
+        self._lock = Lock()
 
     def is_open(self, provider: str) -> bool:
-        until = self._open_until.get(provider, 0.0)
-        if until > time.monotonic():
-            return True
-        if provider in self._open_until and until <= time.monotonic():
-            self._open_until.pop(provider, None)
-            self._failures[provider] = 0
-        return False
+        with self._lock:
+            until = self._open_until.get(provider, 0.0)
+            if until > time.monotonic():
+                return True
+            if provider in self._open_until and until <= time.monotonic():
+                self._open_until.pop(provider, None)
+                self._failures[provider] = 0
+            return False
 
     def record_success(self, provider: str) -> None:
-        self._failures[provider] = 0
-        self._open_until.pop(provider, None)
+        with self._lock:
+            self._failures[provider] = 0
+            self._open_until.pop(provider, None)
 
     def record_failure(self, provider: str) -> None:
-        count = self._failures.get(provider, 0) + 1
-        self._failures[provider] = count
-        if count >= self.failure_threshold:
-            self._open_until[provider] = time.monotonic() + self.cooldown_seconds
+        with self._lock:
+            count = self._failures.get(provider, 0) + 1
+            self._failures[provider] = count
+            if count >= self.failure_threshold:
+                self._open_until[provider] = time.monotonic() + self.cooldown_seconds
 
 
 _CIRCUIT_BREAKER = ProviderCircuitBreaker()

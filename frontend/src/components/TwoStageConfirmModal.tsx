@@ -124,6 +124,7 @@ export function TwoStageConfirmModal({
                 title="Backend Rejected Confirmation"
                 message={error.message}
                 code={error.code}
+                onRetry={loadStage1}
               />
             ) : null}
 

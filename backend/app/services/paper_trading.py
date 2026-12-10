@@ -154,6 +154,7 @@ def execute_paper_trade(
     requested_quantity: int,
     order_type: str = "MARKET",
     limit_price: float | None = None,
+    signal_id: str | None = None,
 ) -> PaperTrade:
     """Simulate a paper trade with risk limits, liquidity partial fills, spread, slippage, and taxes."""
     snapshot = capture_market_snapshot(db, instrument)
@@ -161,6 +162,7 @@ def execute_paper_trade(
 
     assumptions: dict[str, Any] = {
         "simulation_only": True,
+        "signal_id": signal_id,
         "provider": snapshot.provider,
         "is_cached_fallback": snapshot.is_cached_fallback,
         "order_type": order_type,

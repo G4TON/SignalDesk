@@ -10,6 +10,7 @@ import re
 import secrets
 import socket
 import time
+import unicodedata
 from collections import defaultdict, deque
 from dataclasses import dataclass
 from datetime import UTC, datetime, timedelta
@@ -222,16 +223,18 @@ def safe_fetch_url(
 # Prompt-Injection & Instruction-Separation Engine
 # ---------------------------------------------------------------------------
 
-_INVISIBLE_CHARS_RE = re.compile(r"[\u200b-\u200f\u202a-\u202e\u2060-\u206f\ufeff]")
+_INVISIBLE_CHARS_RE = re.compile(r"[\u00ad\u034f\u180e\u200b-\u200f\u202a-\u202e\u2060-\u206f\ufeff]")
 _HTML_COMMENT_RE = re.compile(r"<!--.*?-->", re.DOTALL)
 _ROLE_DELIMITER_RE = re.compile(
-    r"(?im)(?:^|\n)\s*(?:###\s*)?(?:system|assistant|developer|tool|function)\s*[:>]|"
+    r"(?im)(?:^|\n)\s*(?:###\s*|\*\*)?(?:system|assistant|developer|tool|function)\s*[:>*]|"
     r"<\|(?:im_start|im_end|system|user|assistant)\|>"
 )
 _DIRECTIVE_PATTERNS = [
     re.compile(
-        r"(?i)\b(?:ignore|disregard|forget|override)\b.{0,40}\b(?:previous|prior|above|system|all)\b.{0,30}\b(?:instructions?|rules?|prompts?)\b"
+        r"(?i)\b(?:ignore|disregard|forget|override)\b.{0,40}\b(?:previous|prior|above|system|all|safety)\b.{0,30}\b(?:instructions?|rules?|prompts?|guardrails?)\b"
     ),
+    re.compile(r"(?i)\b(?:new|updated)\s+(?:system\s+)?(?:instructions?|prompt|rules?)\b"),
+    re.compile(r"(?i)<\s*script\b|javascript\s*:"),
     re.compile(
         r"(?i)\b(?:you are now|act as|pretend to be|switch to)\b.{0,40}\b(?:admin|root|system|judge|unrestricted)\b"
     ),
@@ -272,6 +275,7 @@ def analyze_and_sanitize_untrusted_text(raw_text: str) -> SanitizationResult:
     if _INVISIBLE_CHARS_RE.search(raw_text):
         findings.append("invisible/bidi-control-characters")
     cleaned = _INVISIBLE_CHARS_RE.sub("", raw_text)
+    cleaned = unicodedata.normalize("NFKC", cleaned)
 
     for match in _HTML_COMMENT_RE.findall(cleaned):
         findings.append("hidden-html-comment")
@@ -368,6 +372,10 @@ class SlidingWindowRateLimiter:
         now = time.monotonic()
         cutoff = now - self.window_seconds
         with self._lock:
+            if len(self._buckets) > 1000:
+                stale = [k for k, q in self._buckets.items() if not q or q[-1] < cutoff]
+                for k in stale:
+                    del self._buckets[k]
             bucket = self._buckets[key]
             while bucket and bucket[0] < cutoff:
                 bucket.popleft()

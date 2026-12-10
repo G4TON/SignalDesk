@@ -53,6 +53,14 @@ export function PaperTradingPanel({
   const activePortfolio =
     portfolios.find((p) => p.portfolio_id === selectedPortfolioId) ?? portfolios[0] ?? null;
 
+  const scopeMismatch = Boolean(
+    activePortfolio && activePortfolio.run_scope !== selectedSignal.run_scope,
+  );
+  const blockedSignalState =
+    selectedSignal.state === "EXPIRED" ||
+    selectedSignal.state === "CLOSED" ||
+    selectedSignal.state === "WAIT";
+
   async function handleSubmitPaperTrade(e: FormEvent) {
     e.preventDefault();
     if (!activePortfolio) return;
@@ -157,6 +165,20 @@ export function PaperTradingPanel({
             </div>
           ) : null}
 
+          {scopeMismatch ? (
+            <div className="banner banner-warning small" role="status">
+              Select the matching {selectedSignal.run_scope} portfolio to simulate against this
+              signal.
+            </div>
+          ) : null}
+
+          {blockedSignalState ? (
+            <div className="banner banner-warning small" role="status">
+              Signal is in {selectedSignal.state} state — paper orders linked to this signal are
+              blocked until refreshed.
+            </div>
+          ) : null}
+
           <form className="inline-form" onSubmit={handleSubmitPaperTrade}>
             <div className="field" style={{ minWidth: 85 }}>
               <label htmlFor="trade-side">Side</label>
@@ -210,7 +232,11 @@ export function PaperTradingPanel({
                 />
               </div>
             ) : null}
-            <button type="submit" className="btn btn-primary" disabled={submittingTrade}>
+            <button
+              type="submit"
+              className="btn btn-primary"
+              disabled={submittingTrade || scopeMismatch || blockedSignalState}
+            >
               {submittingTrade ? "Sending..." : `Simulate ${tradeSide}`}
             </button>
           </form>

@@ -266,3 +266,67 @@ def test_audit_tamper_detection_token_revocation_backup_and_openapi(
         doc_spec = yaml.safe_load(f)
     live_spec = fastapi_app.openapi()
     assert set(doc_spec["paths"].keys()) == set(live_spec["paths"].keys())
+
+
+def test_paper_trade_rejects_cross_scope_and_expired_signal_id(client) -> None:
+    headers = register_and_auth(client, "sigcheck@example.com")
+    base_fct = client.post(
+        "/api/v1/forecasts/NSE:TCS/rerun",
+        headers=headers,
+        json={"forecast_horizon": "30D", "return_definition": "TOTAL_RETURN"},
+    ).json()
+    scen = client.post(
+        "/api/v1/scenarios",
+        headers=headers,
+        json={
+            "name": "Scope Check",
+            "baseline_forecast_id": base_fct["forecast_id"],
+            "included_claim_ids": [],
+        },
+    ).json()
+    client.post(
+        "/api/v1/forecasts/NSE:TCS/rerun",
+        headers=headers,
+        json={
+            "forecast_horizon": "30D",
+            "scenario_id": scen["scenario_id"],
+            "return_definition": "TOTAL_RETURN",
+        },
+    )
+    scen_sigs = client.get("/api/v1/signals?run_scope=SCENARIO", headers=headers).json()
+    base_sigs = client.get("/api/v1/signals?run_scope=BASELINE", headers=headers).json()
+    portfolios = client.get("/api/v1/portfolios", headers=headers).json()
+    base_pid = next(pf["portfolio_id"] for pf in portfolios if pf["run_scope"] == "BASELINE")
+
+    # Scenario signal cannot be used to trade inside a BASELINE portfolio
+    cross = client.post(
+        "/api/v1/portfolios/trades",
+        headers=headers,
+        json={
+            "portfolio_id": base_pid,
+            "instrument_id": "NSE:TCS",
+            "side": "BUY",
+            "quantity": 5,
+            "signal_id": scen_sigs[0]["signal_id"],
+        },
+    )
+    assert cross.status_code == 400
+
+    # Expired baseline signal cannot execute linked paper trade
+    client.post(
+        f"/api/v1/signals/{base_sigs[0]['signal_id']}/transition",
+        headers=headers,
+        json={"target_state": "EXPIRED", "reason": "Manual expiry test."},
+    )
+    expired_trade = client.post(
+        "/api/v1/portfolios/trades",
+        headers=headers,
+        json={
+            "portfolio_id": base_pid,
+            "instrument_id": "NSE:TCS",
+            "side": "BUY",
+            "quantity": 5,
+            "signal_id": base_sigs[0]["signal_id"],
+        },
+    )
+    assert expired_trade.status_code == 400

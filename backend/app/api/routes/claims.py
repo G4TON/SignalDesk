@@ -126,7 +126,12 @@ def verify_claim(
     claim = db.get(Claim, claim_id)
     if not claim:
         raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Claim not found.")
-    if claim.user_id is not None and claim.user_id != user.user_id:
+    if claim.user_id is None:
+        raise HTTPException(
+            status_code=status.HTTP_403_FORBIDDEN,
+            detail="Shared baseline claims cannot be modified directly; submit a separate claim for Scenario verification.",
+        )
+    if claim.user_id != user.user_id:
         raise HTTPException(status_code=status.HTTP_403_FORBIDDEN, detail="Access denied.")
     try:
         updated = attach_evidence_and_verify(
@@ -155,7 +160,12 @@ def recheck_claim(
     claim = db.get(Claim, claim_id)
     if not claim:
         raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Claim not found.")
-    if claim.user_id is not None and claim.user_id != user.user_id:
+    if claim.user_id is None:
+        raise HTTPException(
+            status_code=status.HTTP_403_FORBIDDEN,
+            detail="Shared baseline claims cannot be modified directly.",
+        )
+    if claim.user_id != user.user_id:
         raise HTTPException(status_code=status.HTTP_403_FORBIDDEN, detail="Access denied.")
     updated = reevaluate_claim(db, claim, actor_user_id=user.user_id)
     return serialize_claim(updated)

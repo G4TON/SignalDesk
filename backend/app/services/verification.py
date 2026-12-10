@@ -266,9 +266,6 @@ def register_source_document(
             )
         except SSRFError:
             raise
-    elif publisher_name and "NSE" in publisher_name.upper():
-        domain = "nseindia.com"
-        is_permitted = True
 
     shingle_hash = _normalize_shingle_hash(sanitized_content or raw_content)
     content_hash = hashlib.sha256(raw_content.encode("utf-8")).hexdigest()
@@ -359,9 +356,11 @@ def submit_document_as_claims(
 ) -> tuple[list[Claim], int]:
     """Sanitize untrusted input, isolate directives, split into claims, and persist."""
     raw_content = content
+    remote_fetched = False
     if fetch_remote_if_url_only and source_url and len(content.strip()) < 20:
         _, fetched_text = safe_fetch_url(source_url)
         raw_content = fetched_text
+        remote_fetched = True
 
     sanitization = analyze_and_sanitize_untrusted_text(raw_content)
 
@@ -432,8 +431,8 @@ def submit_document_as_claims(
         db.add(claim)
         db.flush()
 
-        # If source came from a permitted domain URL, record initial supporting passage
-        if doc.is_permitted_domain:
+        # Only auto-verify if system-ingested or actually fetched from a permitted domain
+        if doc.is_permitted_domain and (user_id is None or remote_fetched):
             ev = ClaimEvidence(
                 claim_id=claim.claim_id,
                 source_id=doc.source_id,
@@ -581,7 +580,12 @@ def reevaluate_claim(db: Session, claim: Claim, *, actor_user_id: str | None = N
 def seed_verified_claims_for_instrument(db: Session, instrument: Instrument) -> list[Claim]:
     """Ensure baseline verified exchange/disclosure claims exist for seeded instruments."""
     existing = list(
-        db.scalars(select(Claim).where(Claim.instrument_id == instrument.instrument_id)).all()
+        db.scalars(
+            select(Claim).where(
+                Claim.instrument_id == instrument.instrument_id,
+                Claim.user_id.is_(None),
+            )
+        ).all()
     )
     if existing:
         return existing

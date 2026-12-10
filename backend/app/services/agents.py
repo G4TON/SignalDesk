@@ -57,8 +57,6 @@ def filter_claims_for_scope(
         if run_scope == RunScope.BASELINE:
             if is_verified_baseline and claim.user_id is None:
                 safe_claims.append(claim)
-            elif is_verified_baseline and claim.evidence_confidence >= 0.60:
-                safe_claims.append(claim)
         else:
             if is_verified_baseline or claim.claim_id in included_set:
                 safe_claims.append(claim)
