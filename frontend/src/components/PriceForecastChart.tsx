@@ -343,6 +343,20 @@ export function PriceForecastChart({ forecast, marketData }: PriceForecastChartP
             Ref: {formatInr(forecast.starting_price)}
           </text>
 
+          {geometry.points.length > 0 ? (
+            <text
+              x={geometry.points[geometry.points.length - 1]!.cx - 6}
+              y={Math.max(16, geometry.points[geometry.points.length - 1]!.cy - 10)}
+              textAnchor="end"
+              fill="var(--accent-primary)"
+              fontSize="11"
+              fontWeight="600"
+              fontFamily="IBM Plex Mono, monospace"
+            >
+              {t.chart.centralWord}: {formatInr(geometry.points[geometry.points.length - 1]!.pt.central_price)}
+            </text>
+          ) : null}
+
           {geometry.xTickIndices.map((idx) => {
             const item = geometry.points[idx];
             if (!item) return null;

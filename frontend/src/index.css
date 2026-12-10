@@ -1035,3 +1035,64 @@ details.accordion[open] summary {
     padding: 16px;
   }
 }
+
+/* UI/UX Pro Max: Focus-Not-Obscured, Liquid Glass Chrome vs Content Layer, & Motion/Transparency Safety */
+html {
+  scroll-padding-top: 84px;
+}
+
+.panel {
+  background: var(--bg-content-surface, #0a0b0f);
+  backdrop-filter: none;
+  -webkit-backdrop-filter: none;
+}
+
+.panel-elevated,
+.kpi-card,
+.metric-tile {
+  background: var(--bg-content-elevated, #121319);
+  backdrop-filter: none;
+  -webkit-backdrop-filter: none;
+}
+
+[data-theme="light"] .panel {
+  background: #ffffff;
+}
+
+[data-theme="light"] .panel-elevated,
+[data-theme="light"] .kpi-card,
+[data-theme="light"] .metric-tile {
+  background: #f8fafc;
+}
+
+@media (prefers-reduced-transparency: reduce) {
+  .glass-surface,
+  .top-header,
+  .sidebar-nav,
+  .modal-dialog {
+    backdrop-filter: none !important;
+    -webkit-backdrop-filter: none !important;
+  }
+  .top-header,
+  .sidebar-nav {
+    background: #0b0c10;
+  }
+  [data-theme="light"] .top-header,
+  [data-theme="light"] .sidebar-nav {
+    background: #ffffff;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  *,
+  *::before,
+  *::after {
+    animation-duration: 0.01ms !important;
+    animation-iteration-count: 1 !important;
+    transition-duration: 0.01ms !important;
+    scroll-behavior: auto !important;
+  }
+  .btn:active:not(:disabled) {
+    transform: none;
+  }
+}

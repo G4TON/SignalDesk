@@ -134,8 +134,8 @@ export function ScanCandidateCard({
           />
           <div className="row-wrap">
             <strong>{t.scanner.keyRisks}</strong>
-            {riskAgent.risk_flags.map((flag, idx) => (
-              <span key={idx} className="badge badge-warning">
+            {riskAgent.risk_flags.map((flag) => (
+              <span key={flag} className="badge badge-warning">
                 {sanitizeDisplayText(flag)}
               </span>
             ))}

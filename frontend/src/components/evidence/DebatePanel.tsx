@@ -151,14 +151,14 @@ export function DebatePanel({
                 </div>
                 <div className="small">{sanitizeDisplayText(msg.summary)}</div>
                 <ul className="small muted" style={{ margin: 0, paddingLeft: 18 }}>
-                  {msg.key_points.map((pt, idx) => (
-                    <li key={idx}>{sanitizeDisplayText(pt)}</li>
+                  {msg.key_points.map((pt) => (
+                    <li key={`${msg.message_id}-${pt.slice(0, 48)}`}>{sanitizeDisplayText(pt)}</li>
                   ))}
                 </ul>
                 {msg.risk_flags.length > 0 ? (
                   <div className="row-wrap">
-                    {msg.risk_flags.map((rf, idx) => (
-                      <span key={idx} className="badge badge-warning">
+                    {msg.risk_flags.map((rf) => (
+                      <span key={`${msg.message_id}-${rf}`} className="badge badge-warning">
                         {sanitizeDisplayText(rf)}
                       </span>
                     ))}
