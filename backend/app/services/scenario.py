@@ -30,6 +30,24 @@ class ScenarioIsolationError(ValueError):
     """Raised when a scenario attempts invalid claim usage or violates baseline isolation."""
 
 
+def build_scenario_context(scenario: ScenarioRun) -> str:
+    """Build passive contextual summary of scenario assumptions & applied shocks for agent debate."""
+    shocks = list(scenario.shocks_applied or [])
+    parts = [f"Hypothetical scenario '{scenario.name}'"]
+    if scenario.notes:
+        parts.append(f"notes: {scenario.notes[:180]}")
+    if shocks:
+        shock_desc = ", ".join(
+            f"{s.get('shock_name', 'Shock')} (price {float(s.get('price_shock_pct', 0)):+.1%}, "
+            f"vol x{float(s.get('volatility_multiplier', 1)):.2f}, sent {float(s.get('sentiment_delta', 0)):+.2f})"
+            for s in shocks[-3:]
+        )
+        parts.append(f"shocks: {shock_desc}")
+    else:
+        parts.append(f"selected {len(scenario.included_claim_ids or [])} extra claim(s), no market shock applied yet")
+    return "; ".join(parts)
+
+
 def create_isolated_scenario(
     db: Session,
     *,
@@ -111,6 +129,7 @@ def create_isolated_scenario(
             scenario_id=scenario.scenario_id,
             user_id=user_id,
             included_claim_ids=included_claim_ids,
+            scenario_context=build_scenario_context(scenario),
         )
         scenario.latest_scenario_forecast_id = scen_forecast.forecast_id
 
@@ -199,6 +218,7 @@ def apply_market_shock(
         price_shock_pct=max(-0.75, min(1.0, cum_price_shock)),
         volatility_multiplier=max(0.5, min(5.0, cum_vol_mult)),
         sentiment_delta=max(-0.8, min(0.8, cum_sent_delta)),
+        scenario_context=build_scenario_context(scenario),
     )
     scenario.latest_scenario_forecast_id = scen_forecast.forecast_id
     scenario.updated_at = datetime.now(UTC)

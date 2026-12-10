@@ -12,6 +12,7 @@ import type {
   ForecastOut,
   InstrumentOut,
   ModelReliabilityResponse,
+  ScenarioOut,
   SecurityStatus,
   UserPublic,
 } from "../types/api";
@@ -24,6 +25,8 @@ import { DebatePanel } from "./evidence/DebatePanel";
 import { ScenarioComparisonPanel } from "./evidence/ScenarioComparisonPanel";
 import { SubmitClaimPanel } from "./evidence/SubmitClaimPanel";
 
+export type EvidenceTab = "CLAIMS" | "DEBATE" | "SCENARIOS" | "AUDIT";
+
 interface SectionEvidenceProps {
   instruments: InstrumentOut[];
   selectedInstrumentId: string;
@@ -33,9 +36,9 @@ interface SectionEvidenceProps {
   reliability: ModelReliabilityResponse | null;
   onRefreshReliability: () => void;
   language?: AppLanguage;
+  activeSubTab?: EvidenceTab;
+  onSubTabChange?: (tab: EvidenceTab) => void;
 }
-
-type EvidenceTab = "CLAIMS" | "DEBATE" | "SCENARIOS" | "AUDIT";
 
 /**
  * Section C — Evidence explorer, 3-axis claim verification, live feed submission,
@@ -50,13 +53,20 @@ export function SectionEvidence({
   reliability,
   onRefreshReliability,
   language: langProp,
+  activeSubTab,
+  onSubTabChange,
 }: SectionEvidenceProps) {
   const { language: ctxLang, t } = useLanguage();
   const { autoVoiceEnabled, speak, registerPageNarrator } = useVoice();
   const language = langProp ?? ctxLang;
   const subtabRefs = useRef<Array<HTMLButtonElement | null>>([]);
 
-  const [subTab, setSubTab] = useState<EvidenceTab>("CLAIMS");
+  const [internalSubTab, setInternalSubTab] = useState<EvidenceTab>(activeSubTab ?? "CLAIMS");
+  const subTab = activeSubTab ?? internalSubTab;
+  const setSubTab = (next: EvidenceTab) => {
+    setInternalSubTab(next);
+    onSubTabChange?.(next);
+  };
   const [overview, setOverview] = useState<EvidenceOverviewResponse | null>(null);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
@@ -66,6 +76,9 @@ export function SectionEvidence({
   const [securityFilter, setSecurityFilter] = useState<"" | SecurityStatus>("");
 
   const [baselineForecast, setBaselineForecast] = useState<ForecastOut | null>(null);
+  const [activeScenario, setActiveScenario] = useState<ScenarioOut | null>(null);
+  const [scenarioForecast, setScenarioForecast] = useState<ForecastOut | null>(null);
+  const [preferScenarioDebate, setPreferScenarioDebate] = useState(false);
   const [debateLoading, setDebateLoading] = useState(false);
 
   const [twoStageClaimId, setTwoStageClaimId] = useState<string | null>(null);
@@ -108,6 +121,48 @@ export function SectionEvidence({
   useEffect(() => {
     void loadEvidenceAndDebate();
   }, [loadEvidenceAndDebate]);
+
+  useEffect(() => {
+    if (!user || !baselineForecast) {
+      setActiveScenario(null);
+      setScenarioForecast(null);
+      return;
+    }
+    let cancelled = false;
+    api
+      .listScenarios()
+      .then((list) => {
+        if (cancelled) return;
+        const matching =
+          list.find(
+            (s) =>
+              s.status === "ACTIVE" &&
+              s.baseline_forecast_id === baselineForecast.forecast_id,
+          ) ?? list[0] ?? null;
+        setActiveScenario(matching);
+        if (matching?.latest_scenario_forecast_id) {
+          return api
+            .getForecast(matching.latest_scenario_forecast_id)
+            .then((fct) => {
+              if (!cancelled) setScenarioForecast(fct);
+            })
+            .catch(() => {
+              if (!cancelled) setScenarioForecast(null);
+            });
+        }
+        setScenarioForecast(null);
+        return undefined;
+      })
+      .catch(() => {
+        if (!cancelled) {
+          setActiveScenario(null);
+          setScenarioForecast(null);
+        }
+      });
+    return () => {
+      cancelled = true;
+    };
+  }, [user, baselineForecast]);
 
   const filteredClaims = useMemo(() => {
     const all = overview?.claims ?? [];
@@ -412,8 +467,15 @@ export function SectionEvidence({
           <DebatePanel
             instrumentId={activeInstrumentId}
             baselineForecast={baselineForecast}
+            scenarioForecast={scenarioForecast}
+            scenarioName={activeScenario?.name ?? null}
+            preferScenario={preferScenarioDebate}
             loading={debateLoading}
             onRefreshDebate={() => void handleGenerateDebate()}
+            onOpenScenarios={() => {
+              setPreferScenarioDebate(false);
+              setSubTab("SCENARIOS");
+            }}
             language={language}
           />
         </div>
@@ -427,6 +489,16 @@ export function SectionEvidence({
             baselineForecast={baselineForecast}
             claims={overview?.claims ?? []}
             onOpenAuth={onOpenAuth}
+            onScenarioUpdated={(scen, fct) => {
+              setActiveScenario(scen);
+              setScenarioForecast(fct);
+            }}
+            onInspectScenarioDebate={(scen, fct) => {
+              setActiveScenario(scen);
+              setScenarioForecast(fct);
+              setPreferScenarioDebate(true);
+              setSubTab("DEBATE");
+            }}
           />
         </div>
       ) : null}

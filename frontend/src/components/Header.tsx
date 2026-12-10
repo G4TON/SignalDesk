@@ -1,28 +1,26 @@
-import { useRef } from "react";
 import {
   Activity,
-  BarChart3,
-  FileSearch,
   Keyboard,
   LogIn,
   LogOut,
-  Radar,
+  Moon,
   ShieldAlert,
   Square,
+  Sun,
   UserCheck,
   Volume2,
   VolumeX,
 } from "lucide-react";
 import { useLanguage } from "../context/LanguageContext";
+import { useTheme } from "../context/ThemeContext";
 import { useVoice } from "../context/VoiceContext";
 import type { HealthResponse, ModelReliabilityResponse, UserPublic } from "../types/api";
 import type { AppLanguage } from "../utils/beginnerGuide";
 
-export type ActiveSection = "SCANNER" | "SIGNALS" | "EVIDENCE";
+export type ActiveSection = "SCANNER" | "SIGNALS" | "PAPER_TRADING" | "EVIDENCE";
 
 interface HeaderProps {
   activeSection: ActiveSection;
-  onSelectSection: (section: ActiveSection) => void;
   user: UserPublic | null;
   onOpenAuth: () => void;
   onLogout: () => void;
@@ -35,15 +33,12 @@ interface HeaderProps {
   onOpenAccessibility?: () => void;
 }
 
-const SECTION_ORDER: ActiveSection[] = ["SCANNER", "SIGNALS", "EVIDENCE"];
-
 /**
- * Sticky institutional header with global Voice Guide, speech speed, keyboard shortcuts guide,
- * full EN/Hindi switcher, drift guard alerts, authentication, and WAI-ARIA tablist navigation.
+ * Slim top glass utility bar with branding, status alerts, Voice Guide,
+ * Light/Dark theme switch, Accessibility help, EN/Hindi switch, and Account actions.
  */
 export function Header({
   activeSection,
-  onSelectSection,
   user,
   onOpenAuth,
   onLogout,
@@ -56,6 +51,7 @@ export function Header({
   onOpenAccessibility,
 }: HeaderProps) {
   const { language: ctxLang, setLanguage: ctxSetLanguage, t } = useLanguage();
+  const { theme, toggleTheme } = useTheme();
   const {
     speechSupported,
     autoVoiceEnabled,
@@ -68,7 +64,6 @@ export function Header({
     stop,
   } = useVoice();
 
-  const tabRefs = useRef<Array<HTMLButtonElement | null>>([]);
   const language = langProp ?? ctxLang;
   const applyLanguage = onChangeLanguage ?? ctxSetLanguage;
   const signalsSuspended = Boolean(health?.signals_suspended || reliability?.signals_suspended);
@@ -83,7 +78,7 @@ export function Header({
         const guideKey =
           activeSection === "SCANNER"
             ? "scanner"
-            : activeSection === "SIGNALS"
+            : activeSection === "SIGNALS" || activeSection === "PAPER_TRADING"
               ? "signals"
               : "evidence";
         speak(prefix + t.header.tabGuides[guideKey], { id: "global-guide", language });
@@ -105,24 +100,8 @@ export function Header({
     }
   }
 
-  function handleTabKeyDown(e: React.KeyboardEvent, currentIndex: number) {
-    let nextIdx: number | null = null;
-    if (e.key === "ArrowRight") nextIdx = (currentIndex + 1) % SECTION_ORDER.length;
-    else if (e.key === "ArrowLeft")
-      nextIdx = (currentIndex - 1 + SECTION_ORDER.length) % SECTION_ORDER.length;
-    else if (e.key === "Home") nextIdx = 0;
-    else if (e.key === "End") nextIdx = SECTION_ORDER.length - 1;
-    if (nextIdx === null) return;
-    e.preventDefault();
-    const nextSection = SECTION_ORDER[nextIdx];
-    if (nextSection) {
-      onSelectSection(nextSection);
-      tabRefs.current[nextIdx]?.focus();
-    }
-  }
-
   return (
-    <header className="top-header">
+    <header className="top-header glass-surface">
       <div className="header-inner">
         <div className="brand-block">
           <div className="brand-mark" aria-hidden="true">
@@ -210,6 +189,21 @@ export function Header({
             </button>
           ) : null}
 
+          <button
+            type="button"
+            data-testid="theme-toggle-btn"
+            className="btn btn-sm"
+            aria-pressed={theme === "light"}
+            onClick={toggleTheme}
+          >
+            {theme === "dark" ? (
+              <Sun size={13} aria-hidden="true" />
+            ) : (
+              <Moon size={13} aria-hidden="true" />
+            )}
+            <span>{theme === "dark" ? t.header.themeLight : t.header.themeDark}</span>
+          </button>
+
           <div className="lang-switch" role="group" aria-label={t.header.languageGroupLabel}>
             <button
               type="button"
@@ -248,62 +242,6 @@ export function Header({
           )}
         </div>
       </div>
-
-      <nav className="nav-bar" aria-label="Primary Sections" role="tablist">
-        <button
-          ref={(el) => {
-            tabRefs.current[0] = el;
-          }}
-          id="tab-scanner"
-          type="button"
-          role="tab"
-          className="nav-tab"
-          tabIndex={activeSection === "SCANNER" ? 0 : -1}
-          aria-selected={activeSection === "SCANNER"}
-          aria-controls="panel-scanner"
-          onClick={() => onSelectSection("SCANNER")}
-          onKeyDown={(e) => handleTabKeyDown(e, 0)}
-        >
-          <Radar size={15} aria-hidden="true" />
-          <span>{t.header.tabs.scanner}</span>
-        </button>
-
-        <button
-          ref={(el) => {
-            tabRefs.current[1] = el;
-          }}
-          id="tab-signals"
-          type="button"
-          role="tab"
-          className="nav-tab"
-          tabIndex={activeSection === "SIGNALS" ? 0 : -1}
-          aria-selected={activeSection === "SIGNALS"}
-          aria-controls="panel-signals"
-          onClick={() => onSelectSection("SIGNALS")}
-          onKeyDown={(e) => handleTabKeyDown(e, 1)}
-        >
-          <BarChart3 size={15} aria-hidden="true" />
-          <span>{t.header.tabs.signals}</span>
-        </button>
-
-        <button
-          ref={(el) => {
-            tabRefs.current[2] = el;
-          }}
-          id="tab-evidence"
-          type="button"
-          role="tab"
-          className="nav-tab"
-          tabIndex={activeSection === "EVIDENCE" ? 0 : -1}
-          aria-selected={activeSection === "EVIDENCE"}
-          aria-controls="panel-evidence"
-          onClick={() => onSelectSection("EVIDENCE")}
-          onKeyDown={(e) => handleTabKeyDown(e, 2)}
-        >
-          <FileSearch size={15} aria-hidden="true" />
-          <span>{t.header.tabs.evidence}</span>
-        </button>
-      </nav>
     </header>
   );
 }

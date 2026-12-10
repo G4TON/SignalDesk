@@ -16,6 +16,7 @@ from app.services.market_data import (
     resolve_instrument,
     seed_instruments_if_empty,
 )
+from app.services.scenario import build_scenario_context
 from app.services.signals import (
     create_or_update_signal_from_forecast,
     revalidate_signal,
@@ -173,6 +174,7 @@ def rerun_analysis(
             scenario_id=scen.scenario_id,
             user_id=user.user_id,
             included_claim_ids=list(scen.included_claim_ids or []),
+            scenario_context=build_scenario_context(scen),
         )
         scen.latest_scenario_forecast_id = fct.forecast_id
     else:

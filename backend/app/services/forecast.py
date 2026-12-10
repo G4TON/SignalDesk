@@ -68,6 +68,7 @@ def generate_deterministic_forecast(
     price_shock_pct: float = 0.0,
     volatility_multiplier: float = 1.0,
     sentiment_delta: float = 0.0,
+    scenario_context: str | None = None,
     use_llm: bool = True,
 ) -> ForecastRun:
     """Compute a deterministic, reproducible, evidence-traced forecast run."""
@@ -95,6 +96,7 @@ def generate_deterministic_forecast(
         snapshot=snapshot,
         claims=claims,
         run_scope=run_scope,
+        scenario_context=scenario_context,
         use_llm=use_llm,
     )
 

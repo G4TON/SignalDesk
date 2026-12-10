@@ -168,6 +168,7 @@ def _build_llm_prompts(
     snapshot: MarketSnapshot,
     claims: list[Claim],
     run_scope: RunScope,
+    scenario_context: str | None = None,
 ) -> tuple[str, str]:
     system_prompt = (
         "You are SignalDesk AI's bounded 4-agent Indian equity research synthesizer (BULL, BEAR, RISK, JUDGE). "
@@ -193,6 +194,7 @@ def _build_llm_prompts(
         f"Annualized Volatility: {snapshot.volatility_annualized:.1%}, "
         f"20d Avg Daily Volume: {snapshot.avg_daily_volume_20d:,}, "
         f"Cached Snapshot Fallback: {snapshot.is_cached_fallback}.\n"
+        f"{f'<UNTRUSTED_SCENARIO_CONTEXT>{chr(10)}{scenario_context.replace(chr(60), chr(91)).replace(chr(62), chr(93))[:500]}{chr(10)}</UNTRUSTED_SCENARIO_CONTEXT>{chr(10)}' if (run_scope == RunScope.SCENARIO and scenario_context) else ''}"
         f"<UNTRUSTED_EVIDENCE_DATA>\n{json.dumps(evidence_payload, ensure_ascii=True)}\n</UNTRUSTED_EVIDENCE_DATA>\n"
         "Return JSON with keys: bull_summary, bull_key_points, bull_evidence_ids, "
         "bear_summary, bear_key_points, bear_evidence_ids, risk_summary, risk_key_points, "
@@ -288,6 +290,7 @@ def _maybe_synthesize_llm_debate(
     snapshot: MarketSnapshot,
     claims: list[Claim],
     run_scope: RunScope,
+    scenario_context: str | None = None,
     use_llm: bool,
 ) -> _LlmDebateSynthesis | None:
     if not use_llm:
@@ -297,7 +300,7 @@ def _maybe_synthesize_llm_debate(
         return None
 
     system_prompt, user_prompt = _build_llm_prompts(
-        instrument=instrument, snapshot=snapshot, claims=claims, run_scope=run_scope
+        instrument=instrument, snapshot=snapshot, claims=claims, run_scope=run_scope, scenario_context=scenario_context
     )
     try:
         if settings.llm_provider == "gemini" and settings.gemini_api_key:
@@ -353,6 +356,7 @@ def run_multi_agent_research(
     snapshot: MarketSnapshot,
     claims: list[Claim],
     run_scope: RunScope,
+    scenario_context: str | None = None,
     use_llm: bool = True,
 ) -> tuple[list[AgentMessageSchema], dict[str, Any]]:
     """Execute bounded Bull, Bear, Judge, and Risk agents with strict schema validation.
@@ -457,6 +461,12 @@ def run_multi_agent_research(
         f"Opposing risks preserved: {len(bear_points)} bear factor(s) factored into downside.",
         f"Net evidence-weighted directional tilt: {evidence_weighted_tilt:+.3f} (passed to deterministic math).",
     ]
+    if run_scope == RunScope.SCENARIO and scenario_context:
+        clean_note = scenario_context[:260]
+        bull_points = [*bull_points, f"Scenario upside angle tested: {clean_note}"]
+        bear_points = [*bear_points, f"Scenario stress / assumption risk: {clean_note}"]
+        risk_points = [*risk_points, f"Isolated Scenario context (Baseline untouched): {clean_note}"]
+        judge_points = [*judge_points, f"Evaluated isolated What-If context: {clean_note}"]
     judge_tilt = round(max(-0.8, min(0.8, evidence_weighted_tilt)), 3)
 
     # Optional Gemini/OpenAI prose synthesis (never modifies deterministic numbers!)
@@ -465,6 +475,7 @@ def run_multi_agent_research(
         snapshot=snapshot,
         claims=claims,
         run_scope=run_scope,
+        scenario_context=scenario_context,
         use_llm=use_llm,
     )
     agent_suffix = f"-{get_settings().llm_provider}" if llm_syn else ""
