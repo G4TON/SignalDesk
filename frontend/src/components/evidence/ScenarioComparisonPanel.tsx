@@ -16,6 +16,17 @@ interface ScenarioComparisonPanelProps {
   baselineForecast: ForecastOut | null;
   claims: ClaimOut[];
   onOpenAuth: () => void;
+  onScenarioUpdated?: (scenario: ScenarioOut | null, forecast: ForecastOut | null) => void;
+  onInspectScenarioDebate?: (scenario: ScenarioOut, forecast: ForecastOut | null) => void;
+}
+
+function getProjectedEndPrice(forecast: ForecastOut | null): number | null {
+  if (!forecast) return null;
+  const pts = forecast.projected_series;
+  if (Array.isArray(pts) && pts.length > 0) {
+    return pts[pts.length - 1]?.central_price ?? forecast.starting_price;
+  }
+  return Number((forecast.starting_price * (1 + forecast.central_estimate)).toFixed(2));
 }
 
 /**
@@ -28,6 +39,8 @@ export function ScenarioComparisonPanel({
   baselineForecast,
   claims,
   onOpenAuth,
+  onScenarioUpdated,
+  onInspectScenarioDebate,
 }: ScenarioComparisonPanelProps) {
   const { language, t } = useLanguage();
   const { autoVoiceEnabled, speak } = useVoice();
@@ -90,15 +103,21 @@ export function ScenarioComparisonPanel({
     api
       .getForecast(activeScenario.latest_scenario_forecast_id)
       .then((fct) => {
-        if (!cancelled) setScenarioForecast(fct);
+        if (!cancelled) {
+          setScenarioForecast(fct);
+          onScenarioUpdated?.(activeScenario, fct);
+        }
       })
       .catch(() => {
-        if (!cancelled) setScenarioForecast(null);
+        if (!cancelled) {
+          setScenarioForecast(null);
+          onScenarioUpdated?.(activeScenario, null);
+        }
       });
     return () => {
       cancelled = true;
     };
-  }, [activeScenario]);
+  }, [activeScenario, onScenarioUpdated]);
 
   function notify(kind: "info" | "error", text: string) {
     setFeedback({ kind, text });
@@ -249,29 +268,34 @@ export function ScenarioComparisonPanel({
                 <RunScopeBadge scope="BASELINE" />
               </div>
               {baselineForecast ? (
-                <div className="metrics-grid">
-                  <div className="metric-tile">
-                    <div className="metric-label">{t.scenarios.price}</div>
-                    <div className="metric-value mono">
-                      {formatInr(baselineForecast.starting_price)}
+                <div className="stack-sm">
+                  <div className="metrics-grid">
+                    <div className="metric-tile">
+                      <div className="metric-label">{t.scenarios.projectedTarget}</div>
+                      <div className="metric-value mono">
+                        {formatInr(getProjectedEndPrice(baselineForecast))}
+                      </div>
+                      <div className="small muted mono">
+                        {t.scenarios.startPricePrefix} {formatInr(baselineForecast.starting_price)}
+                      </div>
                     </div>
-                  </div>
-                  <div className="metric-tile">
-                    <div className="metric-label">{t.scenarios.estReturn}</div>
-                    <div className="metric-value mono">
-                      {formatSignedPct(baselineForecast.central_estimate)}
+                    <div className="metric-tile">
+                      <div className="metric-label">{t.scenarios.estReturn}</div>
+                      <div className="metric-value mono">
+                        {formatSignedPct(baselineForecast.central_estimate)}
+                      </div>
                     </div>
-                  </div>
-                  <div className="metric-tile">
-                    <div className="metric-label">{t.scenarios.downside}</div>
-                    <div className="metric-value mono text-negative">
-                      {formatSignedPct(baselineForecast.downside_estimate)}
+                    <div className="metric-tile">
+                      <div className="metric-label">{t.scenarios.downside}</div>
+                      <div className="metric-value mono text-negative">
+                        {formatSignedPct(baselineForecast.downside_estimate)}
+                      </div>
                     </div>
-                  </div>
-                  <div className="metric-tile">
-                    <div className="metric-label">{t.scenarios.uncertainty}</div>
-                    <div className="metric-value mono">
-                      {formatPct(baselineForecast.forecast_uncertainty, 2)}
+                    <div className="metric-tile">
+                      <div className="metric-label">{t.scenarios.uncertainty}</div>
+                      <div className="metric-value mono">
+                        {formatPct(baselineForecast.forecast_uncertainty, 2)}
+                      </div>
                     </div>
                   </div>
                 </div>
@@ -288,7 +312,18 @@ export function ScenarioComparisonPanel({
             >
               <div className="split-row">
                 <strong>{t.scenarios.scenarioHypothetical}</strong>
-                <RunScopeBadge scope="SCENARIO" />
+                <div className="row-wrap">
+                  {activeScenario && onInspectScenarioDebate ? (
+                    <button
+                      type="button"
+                      className="btn btn-sm btn-primary"
+                      onClick={() => onInspectScenarioDebate(activeScenario, scenarioForecast)}
+                    >
+                      {t.scenarios.openInDebateBtn}
+                    </button>
+                  ) : null}
+                  <RunScopeBadge scope="SCENARIO" />
+                </div>
               </div>
               {activeScenario ? (
                 <div className="stack-sm">
@@ -318,6 +353,10 @@ export function ScenarioComparisonPanel({
                         <div className="metric-tile">
                           <div className="metric-label">{t.scenarios.scenPrice}</div>
                           <div className="metric-value mono">
+                            {formatInr(getProjectedEndPrice(scenarioForecast))}
+                          </div>
+                          <div className="small muted mono">
+                            {t.scenarios.startPricePrefix}{" "}
                             {formatInr(scenarioForecast.starting_price)}
                           </div>
                         </div>
@@ -343,15 +382,23 @@ export function ScenarioComparisonPanel({
 
                       {baselineForecast &&
                       baselineForecast.forecast_id === activeScenario.baseline_forecast_id ? (
-                        <div className="banner banner-scenario small mono">
-                          {t.scenarios.diffPrefix}{" "}
-                          {formatSignedPct(
-                            scenarioForecast.central_estimate - baselineForecast.central_estimate,
-                          )}{" "}
-                          ·{" "}
-                          {formatInr(
-                            scenarioForecast.starting_price - baselineForecast.starting_price,
-                          )}
+                        <div className="banner banner-scenario small stack-sm">
+                          <div className="mono">
+                            {t.scenarios.diffPrefix}{" "}
+                            {formatSignedPct(
+                              scenarioForecast.central_estimate -
+                                baselineForecast.central_estimate,
+                            )}{" "}
+                            ·{" "}
+                            {formatInr(
+                              (getProjectedEndPrice(scenarioForecast) ?? 0) -
+                                (getProjectedEndPrice(baselineForecast) ?? 0),
+                            )}
+                          </div>
+                          <div>
+                            <strong>{t.scenarios.whyChangedTitle}</strong>{" "}
+                            <span className="muted">{t.scenarios.whyChangedNote}</span>
+                          </div>
                         </div>
                       ) : null}
                     </>

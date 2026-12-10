@@ -1,4 +1,5 @@
-import { Bot } from "lucide-react";
+import { useEffect, useState } from "react";
+import { ArrowRight, Bot, Sparkles } from "lucide-react";
 import { useLanguage } from "../../context/LanguageContext";
 import type { ForecastOut } from "../../types/api";
 import { buildDebateVoiceBrief, type AppLanguage } from "../../utils/beginnerGuide";
@@ -11,23 +12,46 @@ import { VoiceBriefingButton } from "../VoiceBriefingButton";
 interface DebatePanelProps {
   instrumentId: string;
   baselineForecast: ForecastOut | null;
+  scenarioForecast?: ForecastOut | null;
+  scenarioName?: string | null;
+  preferScenario?: boolean;
   loading: boolean;
   onRefreshDebate: () => void;
+  onOpenScenarios?: () => void;
   language?: AppLanguage;
 }
 
 /**
- * Displays the 4-agent Bull, Bear, Risk, and Judge research debate grounded in evidence IDs.
+ * Displays the 4-agent Bull, Bear, Risk, and Judge research debate for either
+ * the verified Baseline forecast or an active Hypothetical Scenario, with bidirectional switching.
  */
 export function DebatePanel({
   instrumentId,
   baselineForecast,
+  scenarioForecast = null,
+  scenarioName = null,
+  preferScenario = false,
   loading,
   onRefreshDebate,
+  onOpenScenarios,
   language: langProp,
 }: DebatePanelProps) {
   const { language: ctxLang, t } = useLanguage();
   const language = langProp ?? ctxLang;
+  const [scopeView, setScopeView] = useState<"BASELINE" | "SCENARIO">(
+    preferScenario && scenarioForecast ? "SCENARIO" : "BASELINE",
+  );
+
+  useEffect(() => {
+    if (preferScenario && scenarioForecast) {
+      setScopeView("SCENARIO");
+    } else if (!scenarioForecast) {
+      setScopeView("BASELINE");
+    }
+  }, [preferScenario, scenarioForecast]);
+
+  const activeForecast =
+    scopeView === "SCENARIO" && scenarioForecast ? scenarioForecast : baselineForecast;
 
   return (
     <div className="panel stack-md">
@@ -39,11 +63,17 @@ export function DebatePanel({
           </h3>
         </div>
         <div className="row-wrap">
-          {baselineForecast ? (
+          {activeForecast ? (
             <VoiceBriefingButton
-              text={buildDebateVoiceBrief(instrumentId, baselineForecast, language)}
+              text={buildDebateVoiceBrief(instrumentId, activeForecast, language)}
               language={language}
             />
+          ) : null}
+          {onOpenScenarios ? (
+            <button type="button" className="btn btn-sm" onClick={onOpenScenarios}>
+              <Sparkles size={13} className="text-scenario" aria-hidden="true" />
+              {t.debate.testInScenarioBtn} <ArrowRight size={13} aria-hidden="true" />
+            </button>
           ) : null}
           <button
             type="button"
@@ -56,23 +86,50 @@ export function DebatePanel({
         </div>
       </div>
 
-      {!baselineForecast ? (
+      {scenarioForecast ? (
+        <div className="row-wrap">
+          <div className="lang-switch" role="group" aria-label="Debate Scope">
+            <button
+              type="button"
+              className={`lang-btn ${scopeView === "BASELINE" ? "active" : ""}`}
+              aria-pressed={scopeView === "BASELINE"}
+              onClick={() => setScopeView("BASELINE")}
+            >
+              {t.debate.baselineScopeBtn}
+            </button>
+            <button
+              type="button"
+              className={`lang-btn ${scopeView === "SCENARIO" ? "active" : ""}`}
+              aria-pressed={scopeView === "SCENARIO"}
+              onClick={() => setScopeView("SCENARIO")}
+            >
+              {t.debate.scenarioScopeBtn}
+              {scenarioName ? `: ${sanitizeDisplayText(scenarioName)}` : ""}
+            </button>
+          </div>
+          {scopeView === "SCENARIO" ? (
+            <span className="small text-scenario">{t.debate.scenarioActiveNote}</span>
+          ) : null}
+        </div>
+      ) : null}
+
+      {!activeForecast ? (
         <EmptyStatePanel title={t.debate.emptyTitle} description={t.debate.emptyDesc} />
       ) : (
         <div className="stack-md">
           <div className="panel-elevated stack-sm small">
             <div className="row-wrap">
-              <RunScopeBadge scope={baselineForecast.run_scope} />
+              <RunScopeBadge scope={activeForecast.run_scope} />
               <span className="badge badge-neutral mono">
-                {baselineForecast.forecast_horizon} · {t.debate.estNetLabel}{" "}
-                {formatSignedPct(baselineForecast.expected_return)}
+                {activeForecast.forecast_horizon} · {t.debate.estNetLabel}{" "}
+                {formatSignedPct(activeForecast.expected_return)}
               </span>
             </div>
-            <div>{sanitizeDisplayText(baselineForecast.simple_explanation)}</div>
+            <div>{sanitizeDisplayText(activeForecast.simple_explanation)}</div>
           </div>
 
           <div className="grid-2">
-            {baselineForecast.agent_debate.map((msg) => (
+            {activeForecast.agent_debate.map((msg) => (
               <div key={msg.message_id} className="panel-elevated stack-sm">
                 <div className="split-row">
                   <span

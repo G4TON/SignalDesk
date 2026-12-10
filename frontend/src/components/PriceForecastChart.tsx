@@ -254,14 +254,14 @@ export function PriceForecastChart({ forecast, marketData }: PriceForecastChartP
                   y1={y}
                   x2={width - pad.right}
                   y2={y}
-                  stroke="#1f1f23"
+                  stroke="var(--border-subtle)"
                   strokeDasharray="3 3"
                 />
                 <text
                   x={pad.left - 8}
                   y={y + 4}
                   textAnchor="end"
-                  fill="#a1a1aa"
+                  fill="var(--text-secondary)"
                   fontSize="11"
                   fontFamily="IBM Plex Mono, monospace"
                 >
@@ -276,37 +276,37 @@ export function PriceForecastChart({ forecast, marketData }: PriceForecastChartP
             y1={geometry.refY}
             x2={width - pad.right}
             y2={geometry.refY}
-            stroke="#94a3b8"
-            strokeOpacity="0.45"
+            stroke="var(--text-muted)"
+            strokeOpacity="0.5"
             strokeWidth="1.2"
           />
 
-          <polygon points={geometry.bandPolygon} fill="rgba(56, 189, 248, 0.16)" />
+          <polygon points={geometry.bandPolygon} fill="var(--accent-primary-bg)" />
           <path
             d={geometry.upperPath}
             fill="none"
-            stroke="#38bdf8"
-            strokeOpacity="0.45"
+            stroke="var(--accent-primary)"
+            strokeOpacity="0.55"
             strokeWidth="1.2"
           />
           <path
             d={geometry.lowerPath}
             fill="none"
-            stroke="#38bdf8"
-            strokeOpacity="0.45"
+            stroke="var(--accent-primary)"
+            strokeOpacity="0.55"
             strokeWidth="1.2"
           />
           <path
             d={geometry.downsidePath}
             fill="none"
-            stroke="#f87171"
+            stroke="var(--negative)"
             strokeWidth="2"
             strokeDasharray="3 4"
           />
           <path
             d={geometry.centralPath}
             fill="none"
-            stroke="#38bdf8"
+            stroke="var(--accent-primary)"
             strokeWidth="2.5"
             strokeDasharray="7 4"
           />
@@ -315,14 +315,14 @@ export function PriceForecastChart({ forecast, marketData }: PriceForecastChartP
             cx={geometry.points[0]?.cx ?? pad.left}
             cy={geometry.refY}
             r="5.5"
-            fill="#f4f4f5"
-            stroke="#000000"
+            fill="var(--text-primary)"
+            stroke="var(--bg-canvas)"
             strokeWidth="2"
           />
           <text
             x={(geometry.points[0]?.cx ?? pad.left) + 8}
             y={geometry.refY - 8}
-            fill="#f4f4f5"
+            fill="var(--text-primary)"
             fontSize="10.5"
             fontFamily="IBM Plex Mono, monospace"
           >
@@ -339,7 +339,7 @@ export function PriceForecastChart({ forecast, marketData }: PriceForecastChartP
                   y1={pad.top + geometry.plotH}
                   x2={item.cx}
                   y2={pad.top + geometry.plotH + 5}
-                  stroke="#3f3f46"
+                  stroke="var(--border-strong)"
                 />
                 <text
                   x={item.cx}
@@ -351,7 +351,7 @@ export function PriceForecastChart({ forecast, marketData }: PriceForecastChartP
                         ? "end"
                         : "middle"
                   }
-                  fill="#a1a1aa"
+                  fill="var(--text-secondary)"
                   fontSize="11"
                   fontFamily="IBM Plex Mono, monospace"
                 >

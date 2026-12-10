@@ -283,4 +283,39 @@ describe("App Navigation, AuthModal & Accessibility", () => {
     expect(await screen.findByText(/Backend Connection Unavailable/i)).toBeInTheDocument();
     expect(screen.getByText("Backend Offline")).toBeInTheDocument();
   });
+
+  it("supports vertical sidebar individual tabs (Paper Trading, AI Debate) and Light/White mode toggle", async () => {
+    const user = userEvent.setup();
+    vi.spyOn(api, "getHealth").mockResolvedValue({
+      status: "ok",
+      service: "SignalDesk AI",
+      version: "0.1.0",
+      database_ok: true,
+      model_version: "signaldesk-model-v1.0.0",
+      formula_version: "deterministic-formula-v1.0.0",
+      signals_suspended: false,
+      timestamp_utc: "2026-12-10T04:00:00Z",
+    });
+    vi.spyOn(api, "getReliability").mockRejectedValue(new Error("none"));
+    vi.spyOn(api, "listInstruments").mockResolvedValue([]);
+    vi.spyOn(api, "listScans").mockResolvedValue([]);
+    vi.spyOn(api, "listSignals").mockResolvedValue([]);
+
+    render(<App />);
+
+    // Toggle White / Light mode
+    const themeBtn = await screen.findByTestId("theme-toggle-btn");
+    await user.click(themeBtn);
+    expect(document.documentElement.getAttribute("data-theme")).toBe("light");
+
+    // Dedicated Paper Trading tab in vertical left sidebar
+    await user.click(screen.getByRole("tab", { name: /Paper Trading/i }));
+    expect(
+      await screen.findByRole("heading", { name: /Simulated Paper Trading/i }),
+    ).toBeInTheDocument();
+
+    // Direct jump to AI Debate tab in vertical left sidebar
+    await user.click(screen.getByRole("tab", { name: /AI Debate/i }));
+    expect(await screen.findByRole("heading", { name: /4-Agent Research Debate/i })).toBeInTheDocument();
+  });
 });

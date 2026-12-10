@@ -5,10 +5,13 @@ import { AccessibilityModal } from "./components/AccessibilityModal";
 import { AuthModal } from "./components/AuthModal";
 import { ErrorBanner } from "./components/EmptyErrorState";
 import { Header, type ActiveSection } from "./components/Header";
-import { SectionEvidence } from "./components/SectionEvidence";
+import { SectionEvidence, type EvidenceTab } from "./components/SectionEvidence";
+import { SectionPaperTrading } from "./components/SectionPaperTrading";
 import { SectionScanner } from "./components/SectionScanner";
 import { SectionSignals } from "./components/SectionSignals";
+import { SidebarNav, type NavDestination } from "./components/SidebarNav";
 import { LanguageProvider, useLanguage } from "./context/LanguageContext";
+import { ThemeProvider } from "./context/ThemeContext";
 import { VoiceProvider, useVoice } from "./context/VoiceContext";
 import type {
   HealthResponse,
@@ -30,7 +33,8 @@ function AppContent() {
     speakCurrentPage,
   } = useVoice();
 
-  const [activeSection, setActiveSection] = useState<ActiveSection>("SCANNER");
+  const [activeNav, setActiveNav] = useState<NavDestination>("SCANNER");
+  const [evidenceSubTab, setEvidenceSubTab] = useState<EvidenceTab>("CLAIMS");
   const [instruments, setInstruments] = useState<InstrumentOut[]>([]);
   const [selectedInstrumentId, setSelectedInstrumentId] = useState<string>("");
 
@@ -41,6 +45,15 @@ function AppContent() {
   const [health, setHealth] = useState<HealthResponse | null>(null);
   const [reliability, setReliability] = useState<ModelReliabilityResponse | null>(null);
   const [bootstrapError, setBootstrapError] = useState<string | null>(null);
+
+  const activeSection: ActiveSection =
+    activeNav === "SCANNER"
+      ? "SCANNER"
+      : activeNav === "SIGNALS"
+        ? "SIGNALS"
+        : activeNav === "PAPER_TRADING"
+          ? "PAPER_TRADING"
+          : "EVIDENCE";
 
   const loadBootstrap = useCallback(async () => {
     setBootstrapError(null);
@@ -83,9 +96,14 @@ function AppContent() {
     return () => setUnauthorizedHandler(null);
   }, [loadBootstrap]);
 
-  const handleSelectSection = useCallback(
-    (section: ActiveSection) => {
-      setActiveSection(section);
+  const handleSelectNav = useCallback(
+    (dest: NavDestination) => {
+      setActiveNav(dest);
+      if (dest === "EVIDENCE") setEvidenceSubTab("CLAIMS");
+      else if (dest === "EVIDENCE_DEBATE") setEvidenceSubTab("DEBATE");
+      else if (dest === "EVIDENCE_SCENARIOS") setEvidenceSubTab("SCENARIOS");
+      else if (dest === "EVIDENCE_AUDIT") setEvidenceSubTab("AUDIT");
+
       if (autoVoiceEnabled) {
         window.setTimeout(() => {
           speakCurrentPage(language);
@@ -94,6 +112,14 @@ function AppContent() {
     },
     [autoVoiceEnabled, language, speakCurrentPage],
   );
+
+  function handleEvidenceSubTabChange(tab: EvidenceTab) {
+    setEvidenceSubTab(tab);
+    if (tab === "CLAIMS") setActiveNav("EVIDENCE");
+    else if (tab === "DEBATE") setActiveNav("EVIDENCE_DEBATE");
+    else if (tab === "SCENARIOS") setActiveNav("EVIDENCE_SCENARIOS");
+    else if (tab === "AUDIT") setActiveNav("EVIDENCE_AUDIT");
+  }
 
   // Global keyboard shortcuts for blind & low-vision users
   useEffect(() => {
@@ -133,20 +159,23 @@ function AppContent() {
         setShowA11yModal((prev) => !prev);
       } else if (key === "1") {
         e.preventDefault();
-        handleSelectSection("SCANNER");
+        handleSelectNav("SCANNER");
       } else if (key === "2") {
         e.preventDefault();
-        handleSelectSection("SIGNALS");
+        handleSelectNav("SIGNALS");
       } else if (key === "3") {
         e.preventDefault();
-        handleSelectSection("EVIDENCE");
+        handleSelectNav("EVIDENCE");
+      } else if (key === "4") {
+        e.preventDefault();
+        handleSelectNav("PAPER_TRADING");
       }
     };
     window.addEventListener("keydown", onKeyDown);
     return () => window.removeEventListener("keydown", onKeyDown);
   }, [
     autoVoiceEnabled,
-    handleSelectSection,
+    handleSelectNav,
     language,
     setAutoVoiceEnabled,
     setLanguage,
@@ -170,12 +199,12 @@ function AppContent() {
 
   function handleInspectSignals(instrumentId: string) {
     setSelectedInstrumentId(instrumentId);
-    handleSelectSection("SIGNALS");
+    handleSelectNav("SIGNALS");
   }
 
   function handleInspectEvidence(instrumentId: string) {
     setSelectedInstrumentId(instrumentId);
-    handleSelectSection("EVIDENCE");
+    handleSelectNav("EVIDENCE");
   }
 
   return (
@@ -190,7 +219,6 @@ function AppContent() {
 
       <Header
         activeSection={activeSection}
-        onSelectSection={handleSelectSection}
         user={user}
         onOpenAuth={() => setShowAuthModal(true)}
         onLogout={() => void handleLogout()}
@@ -203,60 +231,80 @@ function AppContent() {
         onOpenAccessibility={() => setShowA11yModal(true)}
       />
 
-      <main id="main-content" className="main-content" tabIndex={-1}>
-        {bootstrapError ? (
-          <ErrorBanner
-            title={
-              language === "hi" ? "बैकएंड कनेक्शन उपलब्ध नहीं" : "Backend Connection Unavailable"
-            }
-            message={bootstrapError}
-            onRetry={() => void loadBootstrap()}
-          />
-        ) : null}
+      <div className="app-workspace">
+        <SidebarNav activeNav={activeNav} onSelectNav={handleSelectNav} />
 
-        {activeSection === "SCANNER" ? (
-          <div id="panel-scanner" role="tabpanel" aria-labelledby="tab-scanner">
-            <SectionScanner
-              instruments={instruments}
-              onInspectSignals={handleInspectSignals}
-              onInspectEvidence={handleInspectEvidence}
-              language={language}
+        <main id="main-content" className="main-content" tabIndex={-1}>
+          {bootstrapError ? (
+            <ErrorBanner
+              title={
+                language === "hi" ? "बैकएंड कनेक्शन उपलब्ध नहीं" : "Backend Connection Unavailable"
+              }
+              message={bootstrapError}
+              onRetry={() => void loadBootstrap()}
             />
-          </div>
-        ) : null}
+          ) : null}
 
-        {activeSection === "SIGNALS" ? (
-          <div id="panel-signals" role="tabpanel" aria-labelledby="tab-signals">
-            <SectionSignals
-              instruments={instruments}
-              selectedInstrumentId={selectedInstrumentId}
-              onSelectInstrument={setSelectedInstrumentId}
-              onInspectEvidence={handleInspectEvidence}
-              user={user}
-              onOpenAuth={() => setShowAuthModal(true)}
-              reliability={reliability}
-              language={language}
-            />
-          </div>
-        ) : null}
+          {activeSection === "SCANNER" ? (
+            <div id="panel-scanner" role="tabpanel" aria-labelledby="tab-scanner">
+              <SectionScanner
+                instruments={instruments}
+                onInspectSignals={handleInspectSignals}
+                onInspectEvidence={handleInspectEvidence}
+                language={language}
+              />
+            </div>
+          ) : null}
 
-        {activeSection === "EVIDENCE" ? (
-          <div id="panel-evidence" role="tabpanel" aria-labelledby="tab-evidence">
-            <SectionEvidence
-              instruments={instruments}
-              selectedInstrumentId={selectedInstrumentId}
-              onSelectInstrument={setSelectedInstrumentId}
-              user={user}
-              onOpenAuth={() => setShowAuthModal(true)}
-              reliability={reliability}
-              onRefreshReliability={() => {
-                void api.getReliability().then(setReliability).catch(() => {});
-              }}
-              language={language}
-            />
-          </div>
-        ) : null}
-      </main>
+          {activeSection === "SIGNALS" ? (
+            <div id="panel-signals" role="tabpanel" aria-labelledby="tab-signals">
+              <SectionSignals
+                instruments={instruments}
+                selectedInstrumentId={selectedInstrumentId}
+                onSelectInstrument={setSelectedInstrumentId}
+                onInspectEvidence={handleInspectEvidence}
+                user={user}
+                onOpenAuth={() => setShowAuthModal(true)}
+                reliability={reliability}
+                language={language}
+              />
+            </div>
+          ) : null}
+
+          {activeSection === "PAPER_TRADING" ? (
+            <div id="panel-paper" role="tabpanel" aria-labelledby="tab-paper">
+              <SectionPaperTrading
+                instruments={instruments}
+                selectedInstrumentId={selectedInstrumentId}
+                onSelectInstrument={setSelectedInstrumentId}
+                onInspectSignals={handleInspectSignals}
+                user={user}
+                onOpenAuth={() => setShowAuthModal(true)}
+                language={language}
+              />
+            </div>
+          ) : null}
+
+          {activeSection === "EVIDENCE" ? (
+            <div id="panel-evidence" role="tabpanel" aria-labelledby="tab-evidence">
+              <SectionEvidence
+                instruments={instruments}
+                selectedInstrumentId={selectedInstrumentId}
+                onSelectInstrument={setSelectedInstrumentId}
+                user={user}
+                onOpenAuth={() => setShowAuthModal(true)}
+                reliability={reliability}
+                onRefreshReliability={() => {
+                  void api.getReliability().then(setReliability).catch(() => {});
+                }}
+                language={language}
+                activeSubTab={evidenceSubTab}
+                onSubTabChange={handleEvidenceSubTabChange}
+              />
+            </div>
+          ) : null}
+        </main>
+      </div>
 
       <footer className="footer-bar">
         <div className="footer-inner">
@@ -278,11 +326,13 @@ function AppContent() {
 
 export function App() {
   return (
-    <LanguageProvider>
-      <VoiceProvider>
-        <AppContent />
-      </VoiceProvider>
-    </LanguageProvider>
+    <ThemeProvider>
+      <LanguageProvider>
+        <VoiceProvider>
+          <AppContent />
+        </VoiceProvider>
+      </LanguageProvider>
+    </ThemeProvider>
   );
 }
 

@@ -40,10 +40,18 @@ export interface UiDictionary {
     voiceUnavailable: string;
     languageGroupLabel: string;
     hindiVoiceHint: string;
+    themeLight: string;
+    themeDark: string;
+    navGroupMain: string;
+    navGroupResearch: string;
     tabs: {
       scanner: string;
       signals: string;
+      paperTrading: string;
       evidence: string;
+      debate: string;
+      scenarios: string;
+      audit: string;
     };
     tabGuides: {
       scanner: string;
@@ -218,6 +226,10 @@ export interface UiDictionary {
     colPrice: string;
     colFees: string;
     loadingPortfolio: string;
+    workspaceTitle: string;
+    workspaceSubtitle: string;
+    viewChartBtn: string;
+    noSignalForStock: string;
   };
   rules: {
     heading: string;
@@ -339,6 +351,10 @@ export interface UiDictionary {
     emptyDesc: string;
     estNetLabel: string;
     sourcesUnit: string;
+    baselineScopeBtn: string;
+    scenarioScopeBtn: string;
+    scenarioActiveNote: string;
+    testInScenarioBtn: string;
     roles: Record<"BULL" | "BEAR" | "RISK" | "JUDGE", string>;
   };
   scenarios: {
@@ -349,12 +365,17 @@ export interface UiDictionary {
     scenarioHypothetical: string;
     runDebateFirst: string;
     price: string;
+    projectedTarget: string;
+    startPricePrefix: string;
     estReturn: string;
     downside: string;
     uncertainty: string;
     scenPrice: string;
     scenReturn: string;
     diffPrefix: string;
+    whyChangedTitle: string;
+    whyChangedNote: string;
+    openInDebateBtn: string;
     noScenariosYet: string;
     newScenario: string;
     nameLabel: string;
@@ -493,10 +514,18 @@ export const DICTIONARY: Record<AppLanguage, UiDictionary> = {
       languageGroupLabel: "Language",
       hindiVoiceHint:
         "No OS Hindi speech voice detected — audible Hinglish voice fallback will be used while screen reader labels remain pure Hindi.",
+      themeLight: "Light",
+      themeDark: "Dark",
+      navGroupMain: "Core Tools",
+      navGroupResearch: "Research Tools",
       tabs: {
         scanner: "Find Best Opportunity",
         signals: "Buy / Sell Signals",
+        paperTrading: "Paper Trading",
         evidence: "Research & Evidence",
+        debate: "AI Debate (Bull / Bear)",
+        scenarios: "What-If Scenarios",
+        audit: "Track Record & Audit",
       },
       tabGuides: {
         scanner:
@@ -679,6 +708,10 @@ export const DICTIONARY: Record<AppLanguage, UiDictionary> = {
       colPrice: "Price",
       colFees: "Fees",
       loadingPortfolio: "Loading portfolio...",
+      workspaceTitle: "Simulated Paper Trading",
+      workspaceSubtitle: "Practice buying and selling NSE stocks with virtual ₹10,00,000 cash. Never uses real money.",
+      viewChartBtn: "View Chart & Signal",
+      noSignalForStock: "No generated signal yet for this stock. Open Buy / Sell Signals and click Analyze first.",
     },
     rules: {
       heading: "Signal Rules, Invalidation & State Transition",
@@ -800,6 +833,10 @@ export const DICTIONARY: Record<AppLanguage, UiDictionary> = {
       emptyDesc: "Click Run / Refresh Debate to see Bull, Bear, Risk, and Judge arguments.",
       estNetLabel: "Est. Net",
       sourcesUnit: "source(s)",
+      baselineScopeBtn: "Baseline Facts",
+      scenarioScopeBtn: "Scenario Plan",
+      scenarioActiveNote: "Debating isolated What-If Scenario assumptions (Baseline facts remain untouched).",
+      testInScenarioBtn: "Take to What-If Scenario",
       roles: {
         BULL: "BULL AGENT",
         BEAR: "BEAR AGENT",
@@ -815,13 +852,19 @@ export const DICTIONARY: Record<AppLanguage, UiDictionary> = {
       baselineProtected: "BASELINE (Protected)",
       scenarioHypothetical: "SCENARIO (Hypothetical)",
       runDebateFirst: "Run AI Debate first to create a Baseline forecast for",
-      price: "Price",
+      price: "Projected Target",
+      projectedTarget: "Projected Target",
+      startPricePrefix: "Start Ref:",
       estReturn: "Est. Return",
       downside: "Downside",
       uncertainty: "Uncertainty",
-      scenPrice: "Scenario Price",
+      scenPrice: "Scenario Target",
       scenReturn: "Scenario Return",
       diffPrefix: "Diff vs Baseline:",
+      whyChangedTitle: "Why did numbers shift?",
+      whyChangedNote:
+        "Scenario title text does not move a price—uncertainty widens when unverified/user claims lower evidence confidence or when market shocks are applied.",
+      openInDebateBtn: "View in AI Debate",
       noScenariosYet: "No scenarios yet. Create one below.",
       newScenario: "New Scenario",
       nameLabel: "Name",
@@ -1045,10 +1088,18 @@ export const DICTIONARY: Record<AppLanguage, UiDictionary> = {
       languageGroupLabel: "भाषा चुनें",
       hindiVoiceHint:
         "सिस्टम में हिंदी वॉइस नहीं मिली — सुनने के लिए स्पष्ट हिंग्लिश वॉइस चलेगी और स्क्रीन रीडर पर शुद्ध हिंदी रहेगी।",
+      themeLight: "सफ़ेद मोड",
+      themeDark: "डार्क मोड",
+      navGroupMain: "मुख्य उपकरण",
+      navGroupResearch: "शोध एवं जांच",
       tabs: {
         scanner: "सर्वश्रेष्ठ अवसर खोजें",
         signals: "खरीद / बिक्री संकेत",
+        paperTrading: "पेपर ट्रेडिंग",
         evidence: "शोध एवं प्रमाण",
+        debate: "AI बहस (तेज़ी / मंदी)",
+        scenarios: "काल्पनिक परिदृश्य",
+        audit: "सटीकता एवं ऑडिट",
       },
       tabGuides: {
         scanner:
@@ -1233,6 +1284,10 @@ export const DICTIONARY: Record<AppLanguage, UiDictionary> = {
       colPrice: "कीमत",
       colFees: "शुल्क",
       loadingPortfolio: "पोर्टफोलियो लोड हो रहा है...",
+      workspaceTitle: "अभ्यास पेपर ट्रेडिंग (वर्चुअल)",
+      workspaceSubtitle: "बिना असली पैसे के जोखिम के ₹10,00,000 वर्चुअल पूंजी से एनएसई शेयर खरीदने और बेचने का अभ्यास करें।",
+      viewChartBtn: "चार्ट और संकेत देखें",
+      noSignalForStock: "इस शेयर के लिए अभी संकेत नहीं बना है। खरीद / बिक्री संकेत पेज पर विश्लेषण चलाएं।",
     },
     rules: {
       heading: "संकेत नियम और स्थिति बदलाव",
@@ -1354,6 +1409,10 @@ export const DICTIONARY: Record<AppLanguage, UiDictionary> = {
       emptyDesc: "Bull, Bear, Risk और Judge एजेंट के तर्क देखने के लिए बहस चलाएं दबाएं।",
       estNetLabel: "शुद्ध अनुमान",
       sourcesUnit: "स्रोत",
+      baselineScopeBtn: "मुख्य तथ्य",
+      scenarioScopeBtn: "काल्पनिक योजना",
+      scenarioActiveNote: "आपकी काल्पनिक (What-If) योजना पर बहस जारी है (मुख्य डेटा सुरक्षित है)।",
+      testInScenarioBtn: "काल्पनिक परिदृश्य में जांचें",
       roles: {
         BULL: "सकारात्मक पक्ष (BULL)",
         BEAR: "नकारात्मक पक्ष (BEAR)",
@@ -1369,13 +1428,19 @@ export const DICTIONARY: Record<AppLanguage, UiDictionary> = {
       baselineProtected: "मुख्य परिणाम (सुरक्षित)",
       scenarioHypothetical: "काल्पनिक परिदृश्य (What-If)",
       runDebateFirst: "मुख्य अनुमान बनाने के लिए पहले AI बहस चलाएं:",
-      price: "कीमत",
+      price: "अनुमानित लक्ष्य",
+      projectedTarget: "अनुमानित लक्ष्य",
+      startPricePrefix: "शुरुआती भाव:",
       estReturn: "अनुमानित रिटर्न",
       downside: "गिरावट जोखिम",
       uncertainty: "अनिश्चितता",
-      scenPrice: "परिदृश्य कीमत",
+      scenPrice: "परिदृश्य लक्ष्य",
       scenReturn: "परिदृश्य रिटर्न",
       diffPrefix: "मुख्य से अंतर:",
+      whyChangedTitle: "अंक क्यों बदले?",
+      whyChangedNote:
+        "परिदृश्य के केवल नाम से शेयर कीमत नहीं बदलती — अप्रमाणित या उपयोगकर्ता दावे जोड़ने पर अनिश्चितता बढ़ती है और मॉडल रिटर्न घटता है, या लागू किया गया बाज़ार झटका असर डालता है।",
+      openInDebateBtn: "AI बहस में देखें",
       noScenariosYet: "अभी कोई परिदृश्य नहीं बना है। नीचे नया बनाएं।",
       newScenario: "नया परिदृश्य बनाएं",
       nameLabel: "नाम",
