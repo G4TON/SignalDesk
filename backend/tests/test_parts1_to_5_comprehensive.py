@@ -441,3 +441,65 @@ def test_part5_analytics_track_record_autolink_corporate_actions_and_reset(clien
     assert reset_resp.json()["available_cash"] == 500000.0
     assert reset_resp.json()["positions"] == []
     get_settings.cache_clear()
+
+
+def test_multi_source_double_confirmation_and_seeded_sources(client, db_session, monkeypatch) -> None:
+    from app.services.market_data import seed_instruments_if_empty
+    from app.services.verification import (
+        seed_verified_claims_for_instrument,
+    )
+
+    seed_instruments_if_empty(db_session)
+    infy = db_session.get(Instrument, "NSE:INFY")
+    assert infy is not None
+    claims = seed_verified_claims_for_instrument(db_session, infy)
+    assert len(claims) >= 2
+    for c in claims:
+        assert len({e.source.domain for e in c.evidences if e.source}) >= 2
+
+    inst = _seed_synthetic_stock(db_session, suffix="MS1", price=350.0, vol=0.20)
+    headers = register_and_auth(client, "multi_src@example.com")
+    # Submit unverified user claim, then corroborate live via mocked permitted multi-domain feeds
+    sub = client.post(
+        "/api/v1/claims/submit",
+        headers=headers,
+        json={
+            "instrument_id": inst.instrument_id,
+            "content": "Synthetic Holdings MS1 approved factory expansion capacity.",
+            "acknowledge_no_confidential_info": True,
+        },
+    ).json()
+    claim_id = sub["claims"][0]["claim_id"]
+
+    monkeypatch.setenv("SIGNALDESK_MARKET_DATA_MODE", "auto")
+    get_settings.cache_clear()
+    monkeypatch.setattr(
+        "app.services.verification._fetch_live_permitted_articles",
+        lambda _inst: [
+            {
+                "title": "Synthetic Holdings MS1 factory expansion capacity approved in exchange filing",
+                "url": "https://www.nseindia.com/ms1-filing",
+                "publisher": "NSE Corporate Filings",
+            },
+            {
+                "title": "Synthetic Holdings MS1 approves new factory capacity expansion project",
+                "url": "https://www.bseindia.com/ms1-disclosure",
+                "publisher": "BSE Exchange Disclosure",
+            },
+            {
+                "title": "Synthetic Holdings MS1 factory expansion report from blocked domain",
+                "url": "https://untrusted-rumor-blog.example/ms1",
+                "publisher": "Blocked Rumor Site",
+            },
+        ],
+    )
+    recheck = client.post(f"/api/v1/claims/{claim_id}/recheck", headers=headers)
+    assert recheck.status_code == 200
+    data = recheck.json()
+    domains = {ev["source_url"].split("/")[2] for ev in data["evidences"]}
+    assert "www.nseindia.com" in domains
+    assert "www.bseindia.com" in domains
+    assert "untrusted-rumor-blog.example" not in domains
+    assert data["factual_status"] == "VERIFIED"
+    monkeypatch.setenv("SIGNALDESK_MARKET_DATA_MODE", "snapshot_only")
+    get_settings.cache_clear()

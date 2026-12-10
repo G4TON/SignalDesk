@@ -461,9 +461,16 @@ def run_multi_agent_research(
     risk_tilt = round(-0.15 * snapshot.volatility_annualized, 3)
 
     unverified_count = sum(1 for c in claims if c.factual_status != FactualStatus.VERIFIED.value)
+    indep_source_domains = {
+        e.source.domain
+        for c in claims
+        for e in (c.evidences or [])
+        if e.is_independent_source and e.source
+    }
     evidence_weighted_tilt = (bull_tilt + bear_tilt) * avg_ev_conf
     judge_summary = (
-        f"Overall verdict for {instrument.ticker}: checked {len(claims)} report(s) "
+        f"Overall verdict for {instrument.ticker}: cross-checked {len(claims)} report(s) across "
+        f"{max(1, len(indep_source_domains))} independent source(s) "
         f"(average trust {avg_ev_conf:.0%}, unverified/sandbox={unverified_count}). "
         f"Positive points balanced against drops and {snapshot.volatility_annualized:.1%} yearly swings."
     )

@@ -107,7 +107,13 @@ export function Header({
       <div className="header-inner">
         <div className="brand-block">
           <div className="brand-mark" aria-hidden="true">
-            <img src="/logo.svg" alt="" width="24" height="24" style={{ display: "block", borderRadius: 6 }} />
+            <img
+              src="/signaldesk-logo.jpg"
+              alt=""
+              width="28"
+              height="28"
+              style={{ display: "block", borderRadius: 7, objectFit: "cover" }}
+            />
           </div>
           <div className="row-wrap">
             <h1 className="brand-title">SignalDesk AI</h1>

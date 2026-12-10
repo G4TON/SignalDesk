@@ -34,6 +34,7 @@ from app.services.user_knowledge import (
 from app.services.verification import (
     CONFIDENTIALITY_WARNING,
     attach_evidence_and_verify,
+    corroborate_claim_across_sources,
     reevaluate_claim,
     seed_verified_claims_for_instrument,
     submit_document_as_claims,
@@ -167,6 +168,11 @@ def recheck_claim(
         )
     if claim.user_id != user.user_id:
         raise HTTPException(status_code=status.HTTP_403_FORBIDDEN, detail="Access denied.")
+    inst = resolve_instrument(db, claim.instrument_id)
+    if inst:
+        corroborate_claim_across_sources(
+            db, claim=claim, instrument=inst, actor_user_id=user.user_id
+        )
     updated = reevaluate_claim(db, claim, actor_user_id=user.user_id)
     return serialize_claim(updated)
 

@@ -83,11 +83,12 @@ export function ClaimCard({
   async function handleRecheck() {
     setBusy(true);
     try {
-      await api.recheckClaim(claim.claim_id);
+      const updated = await api.recheckClaim(claim.claim_id);
+      const srcCount = updated.evidences?.length ?? 0;
       notifyFeedback(
         language === "hi"
-          ? "संलग्न प्रमाणों के आधार पर दावे की पुनः जांच पूरी हुई।"
-          : "Claim re-verified against attached evidence.",
+          ? `कई स्वतंत्र स्रोतों से पुनः जांच पूरी हुई (${srcCount} स्रोत संलग्न)।`
+          : `Cross-checked claim across independent sources (${srcCount} source(s) attached).`,
       );
       await onChanged();
     } catch (err) {
