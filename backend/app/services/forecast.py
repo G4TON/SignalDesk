@@ -68,6 +68,7 @@ def generate_deterministic_forecast(
     price_shock_pct: float = 0.0,
     volatility_multiplier: float = 1.0,
     sentiment_delta: float = 0.0,
+    use_llm: bool = True,
 ) -> ForecastRun:
     """Compute a deterministic, reproducible, evidence-traced forecast run."""
     if forecast_horizon not in HORIZON_DAYS:
@@ -93,6 +94,7 @@ def generate_deterministic_forecast(
         snapshot=snapshot,
         claims=claims,
         run_scope=run_scope,
+        use_llm=use_llm,
     )
 
     # Starting price incorporates scenario market shock only inside SCENARIO scope
@@ -184,8 +186,10 @@ def generate_deterministic_forecast(
         )
 
     evidence_ids = sorted({eid for m in messages for eid in m.evidence_ids})
+    llm_summary = agent_metrics.get("llm_plain_summary")
+    llm_prefix = f"{llm_summary} " if isinstance(llm_summary, str) and llm_summary.strip() else ""
     simple_explanation = (
-        f"For {instrument.company_name} ({instrument.ticker}), our research reviewed {len(claims)} "
+        f"{llm_prefix}For {instrument.company_name} ({instrument.ticker}), our research reviewed {len(claims)} "
         f"verified claim(s) starting from ₹{effective_start_price:,.2f}. Over {forecast_horizon}, the deterministic "
         f"model estimates a net {return_definition.value.lower().replace('_', ' ')} of {central_est:+.2%} "
         f"(after ~{cost_ratio:.2%} estimated fees, taxes, and slippage), with an estimated {prob_positive:.0%} "

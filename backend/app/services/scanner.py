@@ -148,6 +148,7 @@ def execute_baseline_scan(
             return_definition=ReturnDefinition.TOTAL_RETURN,
             run_scope=RunScope.BASELINE,
             user_id=user_id,
+            use_llm=False,
         )
         analyzed_count += 1
 

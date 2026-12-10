@@ -262,3 +262,120 @@ def test_unicode_nfkc_injection_and_baseline_isolation_hardening(client) -> None
         },
     )
     assert blocked.status_code == 403
+
+
+def test_optional_gemini_synthesis_citation_filter_safety_and_fallback(
+    db_session, monkeypatch
+) -> None:
+    import json
+
+    from app.core.config import get_settings
+    from app.db.models import Instrument
+    from app.schemas.enums import RunScope
+    from app.services import agents
+    from app.services.market_data import capture_market_snapshot, seed_instruments_if_empty
+    from app.services.verification import seed_verified_claims_for_instrument
+
+    seed_instruments_if_empty(db_session)
+    inst = db_session.get(Instrument, "NSE:TCS")
+    assert inst is not None
+    claims = seed_verified_claims_for_instrument(db_session, inst)
+    snap = capture_market_snapshot(db_session, inst, force_snapshot_fallback=True)
+    valid_id = claims[0].claim_id
+
+    # Temporarily enable gemini mode in settings object
+    settings = get_settings()
+    monkeypatch.setattr(settings, "env", "development")
+    monkeypatch.setattr(settings, "llm_provider", "gemini")
+    monkeypatch.setattr(settings, "gemini_api_key", "dummy-test-key")
+    monkeypatch.setattr(settings, "llm_model", "gemini-3-flash-preview")
+
+    captured_headers: dict[str, str] = {}
+    captured_urls: list[str] = []
+
+    class FakeResp:
+        def __init__(self, payload: dict, status_code: int = 200) -> None:
+            self._payload = payload
+            self.status_code = status_code
+
+        def raise_for_status(self) -> None:
+            if self.status_code >= 400:
+                raise RuntimeError("HTTP error")
+
+        def json(self) -> dict:
+            return self._payload
+
+    # 1. Valid Gemini JSON with one hallucinated evidence_id -> hallucinated ID stripped!
+    good_json = json.dumps(
+        {
+            "bull_summary": "TCS BFSI deal wins remain steady in latest filings.",
+            "bull_key_points": ["Resilient BFSI deal pipeline"],
+            "bull_evidence_ids": [valid_id, "HALLUCINATED_ID_999"],
+            "bear_summary": "Near-term North America retail spending shows caution.",
+            "bear_key_points": ["Discretionary tech spend softness"],
+            "bear_evidence_ids": [valid_id],
+            "risk_summary": "Volatility and currency exposure require position caps.",
+            "risk_key_points": ["INR/USD volatility"],
+            "risk_flags": ["FX exposure"],
+            "risk_evidence_ids": [valid_id],
+            "judge_summary": "Balanced thesis grounding positive pipeline against retail caution.",
+            "judge_key_points": ["Grounded in verified exchange filings"],
+            "judge_evidence_ids": [valid_id],
+            "plain_language_summary": "TCS shows steady deal momentum balanced by cautious US retail budgets.",
+        }
+    )
+
+    class GoodClient:
+        def __init__(self, timeout: float) -> None:
+            pass
+
+        def __enter__(self):
+            return self
+
+        def __exit__(self, *args) -> None:
+            return None
+
+        def post(self, url: str, headers: dict | None = None, json: dict | None = None):
+            captured_urls.append(url)
+            captured_headers.update(headers or {})
+            return FakeResp({"candidates": [{"content": {"parts": [{"text": good_json}]}}]})
+
+    monkeypatch.setattr(agents.httpx, "Client", GoodClient)
+    msgs, metrics = agents.run_multi_agent_research(
+        db_session, instrument=inst, snapshot=snap, claims=claims, run_scope=RunScope.BASELINE
+    )
+    assert "x-goog-api-key" in captured_headers
+    assert "dummy-test-key" not in captured_urls[0]
+    for msg in msgs:
+        assert "HALLUCINATED_ID_999" not in msg.evidence_ids
+        assert valid_id in msg.evidence_ids
+    assert "TCS shows steady deal momentum" in (metrics["llm_plain_summary"] or "")
+
+    # 2. Unsafe output promising guaranteed profit -> rejected, falls back cleanly to deterministic
+    unsafe_json = good_json.replace(
+        "TCS shows steady deal momentum balanced by cautious US retail budgets.",
+        "This stock offers guaranteed profit with zero risk!",
+    )
+
+    class UnsafeClient(GoodClient):
+        def post(self, url: str, headers: dict | None = None, json: dict | None = None):
+            return FakeResp({"candidates": [{"content": {"parts": [{"text": unsafe_json}]}}]})
+
+    monkeypatch.setattr(agents.httpx, "Client", UnsafeClient)
+    msgs_safe, metrics_safe = agents.run_multi_agent_research(
+        db_session, instrument=inst, snapshot=snap, claims=claims, run_scope=RunScope.BASELINE
+    )
+    assert metrics_safe["llm_plain_summary"] is None
+    assert all("gemini" not in m.agent_identity for m in msgs_safe)
+
+    # 3. Upstream HTTP 500 -> graceful deterministic fallback
+    class FailClient(GoodClient):
+        def post(self, url: str, headers: dict | None = None, json: dict | None = None):
+            return FakeResp({}, status_code=500)
+
+    monkeypatch.setattr(agents.httpx, "Client", FailClient)
+    msgs_fb, metrics_fb = agents.run_multi_agent_research(
+        db_session, instrument=inst, snapshot=snap, claims=claims, run_scope=RunScope.BASELINE
+    )
+    assert len(msgs_fb) == 4
+    assert metrics_fb["llm_plain_summary"] is None

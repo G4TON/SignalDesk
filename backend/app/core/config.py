@@ -39,7 +39,7 @@ class Settings(BaseSettings):
     gemini_api_key: str = ""
     openai_api_key: str = ""
     openai_base_url: str = ""
-    llm_model: str = "gemini-2.5-flash"
+    llm_model: str = "gemini-3-flash-preview"
     llm_timeout_seconds: float = 15.0
 
     allowed_source_domains: str = (

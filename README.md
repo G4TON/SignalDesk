@@ -117,7 +117,7 @@ First-time retail investors in India face three compounding challenges:
 ## 8. AI Models and Providers
 
 - **Default Mode (`SIGNALDESK_LLM_PROVIDER=deterministic`)**: Zero external LLM dependency; four-agent debate (`BULL`, `BEAR`, `RISK`, `JUDGE`) synthesizes strictly from verified claim passages, evidence confidence, and deterministic financial metrics.
-- **Optional Pluggable LLM Adapters**: Environment-configured support for Gemini (`gemini-2.5-flash`) or OpenAI-compatible endpoints (`SIGNALDESK_LLM_PROVIDER`) strictly for natural-language synthesis/explanation — never for numeric calculation or self-verifying claims.
+- **Optional Pluggable LLM Adapters**: Environment-configured support for Gemini (`gemini-3-flash-preview`) or OpenAI-compatible endpoints (`SIGNALDESK_LLM_PROVIDER`) strictly for natural-language synthesis/explanation — never for numeric calculation or self-verifying claims.
 
 ---
 
