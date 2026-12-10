@@ -197,6 +197,8 @@ export interface UiDictionary {
     netReturnLabel: string;
     estFeesLabel: string;
     estSlippageLabel: string;
+    lowConfDetails: string;
+    slippageSpreadShort: string;
   };
   paperTrading: {
     title: string;
@@ -783,6 +785,8 @@ export const DICTIONARY: Record<AppLanguage, UiDictionary> = {
       netReturnLabel: "Expected Net Return (After Est. Fees & Slippage)",
       estFeesLabel: "Est. Round-Trip Fees & Taxes",
       estSlippageLabel: "Est. Slippage + Spread",
+      lowConfDetails: "Strong BUY signals are capped until verified claim & track-record thresholds are met.",
+      slippageSpreadShort: "Slippage+Spread",
     },
     paperTrading: {
       title: "Simulated Paper Trading",
@@ -1570,6 +1574,8 @@ export const DICTIONARY: Record<AppLanguage, UiDictionary> = {
       netReturnLabel: "अनुमानित शुद्ध रिटर्न (शुल्क के बाद)",
       estFeesLabel: "अनुमानित राउंड-ट्रिप टैक्स व शुल्क",
       estSlippageLabel: "अनुमानित स्लिपेज व स्प्रेड",
+      lowConfDetails: "पर्याप्त प्रमाणित दावे और ट्रैक-रिकॉर्ड जांच पूरी होने तक मजबूत BUY संकेत सीमित रखे गए हैं।",
+      slippageSpreadShort: "स्लिपेज+स्प्रेड",
     },
     paperTrading: {
       title: "अभ्यास पेपर ट्रेडिंग (वर्चुअल)",

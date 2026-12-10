@@ -523,8 +523,8 @@ export function SectionSignals({
                     <AlertTriangle size={15} className="text-warning" aria-hidden="true" />
                     <span>
                       <strong>{t.signals.lowConfidenceBadge}:</strong>{" "}
-                      {selectedSignal.verified_claim_count} verified claim(s) ·{" "}
-                      {selectedSignal.checked_forecast_count} checked forecast(s). Strong buy states are capped until confidence thresholds are met.
+                      ({selectedSignal.verified_claim_count ?? 0} / {selectedSignal.checked_forecast_count ?? 0}){" "}
+                      {t.signals.lowConfDetails}
                     </span>
                   </div>
                 ) : null}
@@ -612,7 +612,7 @@ export function SectionSignals({
                           ? formatPct(totalCostPct, 2)
                           : t.common.noData}
                       {slippagePlusSpreadPct !== null
-                        ? ` · Slippage+Spread ~${formatPct(slippagePlusSpreadPct, 2)}`
+                        ? ` · ${t.signals.slippageSpreadShort} ~${formatPct(slippagePlusSpreadPct, 2)}`
                         : ""}
                     </div>
                   </div>

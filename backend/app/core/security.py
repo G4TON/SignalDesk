@@ -1,6 +1,7 @@
 """Security primitives: auth tokens, SSRF validation, prompt-injection isolation, and redaction."""
 
 import base64
+import binascii
 import hashlib
 import hmac
 import ipaddress
@@ -132,17 +133,40 @@ def _domain_matches_allowlist(hostname: str, allowlist: list[str]) -> bool:
     return any(host == d or host.endswith(f".{d}") for d in allowlist)
 
 
+def _validate_host_ip_and_dns(host: str, port: int, *, resolve_dns: bool) -> None:
+    """Reject local/metadata hostnames, obfuscated IPs, IP literals, and unsafe DNS targets."""
+    if host in {"localhost", "metadata.google.internal"}:
+        raise SSRFError("Local or cloud metadata hostnames are blocked")
+    obfuscated_ip_re = r"(?:0x[0-9a-f]+|0[0-7]+|\d+)(?:\.(?:0x[0-9a-f]+|0[0-7]+|\d+)){0,3}"
+    if host.isdigit() or re.fullmatch(obfuscated_ip_re, host, re.IGNORECASE):
+        raise SSRFError("Numeric or obfuscated IP literal URLs are blocked")
+    try:
+        ip_obj = ipaddress.ip_address(host)
+        mapped = getattr(ip_obj, "ipv4_mapped", None)
+        if _is_ip_unsafe(host) or (mapped is not None and _is_ip_unsafe(str(mapped))):
+            raise SSRFError("Private, loopback, or reserved IP addresses are blocked")
+        raise SSRFError("Raw IP literal URLs are not permitted for source verification")
+    except ValueError as exc:
+        if isinstance(exc, SSRFError):
+            raise
+    if not resolve_dns:
+        return
+    try:
+        infos = socket.getaddrinfo(host, port)
+    except socket.gaierror as exc:
+        raise SSRFError(f"Unable to resolve hostname: {host}") from exc
+    for info in infos:
+        if _is_ip_unsafe(info[4][0]):
+            raise SSRFError(f"Resolved IP {info[4][0]} is in a blocked internal range")
+
+
 def validate_external_url(
     url: str,
     *,
     require_allowlist: bool = True,
     resolve_dns: bool = True,
 ) -> tuple[str, str, bool]:
-    """Validate an external URL against SSRF, scheme, port, and domain allowlist.
-
-    Returns (canonical_url, domain, is_permitted_domain).
-    Raises SSRFError if URL violates SSRF safety rules.
-    """
+    """Validate an external URL against SSRF, scheme, port, and domain allowlist."""
     settings = get_settings()
     parsed = urlparse(url.strip())
     if parsed.scheme not in {"http", "https"}:
@@ -155,33 +179,8 @@ def validate_external_url(
         raise SSRFError("Non-standard network ports are blocked")
 
     host = parsed.hostname.lower().rstrip(".")
-    if host in {"localhost", "metadata.google.internal"}:
-        raise SSRFError("Local or cloud metadata hostnames are blocked")
-
-    # Direct & obfuscated IP literal check (blocks decimal 2130706433, octal 0177.0.0.1, hex, IPv6)
-    if host.isdigit() or re.fullmatch(r"(?:0x[0-9a-f]+|0[0-7]+|\d+)(?:\.(?:0x[0-9a-f]+|0[0-7]+|\d+)){0,3}", host, re.IGNORECASE):
-        raise SSRFError("Numeric or obfuscated IP literal URLs are blocked")
-    try:
-        ip_obj = ipaddress.ip_address(host)
-        mapped = getattr(ip_obj, "ipv4_mapped", None)
-        if _is_ip_unsafe(host) or (mapped is not None and _is_ip_unsafe(str(mapped))):
-            raise SSRFError("Private, loopback, or reserved IP addresses are blocked")
-        raise SSRFError("Raw IP literal URLs are not permitted for source verification")
-    except ValueError as exc:
-        if isinstance(exc, SSRFError):
-            raise
-
-    if resolve_dns:
-        try:
-            infos = socket.getaddrinfo(
-                host, parsed.port or (443 if parsed.scheme == "https" else 80)
-            )
-        except socket.gaierror as exc:
-            raise SSRFError(f"Unable to resolve hostname: {host}") from exc
-        for info in infos:
-            addr = info[4][0]
-            if _is_ip_unsafe(addr):
-                raise SSRFError(f"Resolved IP {addr} is in a blocked internal range")
+    target_port = parsed.port or (443 if parsed.scheme == "https" else 80)
+    _validate_host_ip_and_dns(host, target_port, resolve_dns=resolve_dns)
 
     is_permitted = _domain_matches_allowlist(host, settings.allowed_domain_list)
     if require_allowlist and not is_permitted:
@@ -263,12 +262,25 @@ class SanitizationResult:
     notes: str | None
 
 
-def analyze_and_sanitize_untrusted_text(raw_text: str) -> SanitizationResult:
-    """Separate untrusted text into safe factual sentences and quarantined directives.
+def _strip_encoded_directives(
+    cleaned: str, findings: list[str], quarantined: list[str]
+) -> str:
+    """Detect and isolate base64-encoded instruction or role-delimiter payloads."""
+    for blob in _BASE64_BLOB_RE.findall(cleaned):
+        try:
+            decoded = base64.b64decode(blob, validate=True).decode("utf-8", errors="ignore")
+        except (binascii.Error, ValueError) as exc:
+            logging.getLogger(__name__).debug("Skipping non-base64 alphanumeric token: %s", exc)
+            continue
+        if any(p.search(decoded) for p in _DIRECTIVE_PATTERNS) or _ROLE_DELIMITER_RE.search(decoded):
+            findings.append("encoded-directive-payload")
+            quarantined.append(f"[base64-decoded] {decoded[:200]}")
+            cleaned = cleaned.replace(blob, " ")
+    return cleaned
 
-    Uses structural delimiter inspection, hidden Unicode checks, encoded payload detection,
-    code/tool-call pattern checks, and line-level separation — never keyword matching alone.
-    """
+
+def analyze_and_sanitize_untrusted_text(raw_text: str) -> SanitizationResult:
+    """Separate untrusted text into safe factual sentences and quarantined directives."""
     if not raw_text or not raw_text.strip():
         return SanitizationResult(SecurityStatus.CLEAN, "", [], None)
 
@@ -277,43 +289,25 @@ def analyze_and_sanitize_untrusted_text(raw_text: str) -> SanitizationResult:
 
     if _INVISIBLE_CHARS_RE.search(raw_text):
         findings.append("invisible/bidi-control-characters")
-    cleaned = _INVISIBLE_CHARS_RE.sub("", raw_text)
-    cleaned = unicodedata.normalize("NFKC", cleaned)
+    cleaned = unicodedata.normalize("NFKC", _INVISIBLE_CHARS_RE.sub("", raw_text))
 
     for match in _HTML_COMMENT_RE.findall(cleaned):
         findings.append("hidden-html-comment")
         quarantined.append(match.strip())
-    cleaned = _HTML_COMMENT_RE.sub(" ", cleaned)
-
-    # Check base64 blobs that decode to suspicious ASCII directives
-    for blob in _BASE64_BLOB_RE.findall(cleaned):
-        try:
-            decoded = base64.b64decode(blob, validate=True).decode("utf-8", errors="ignore")
-            if any(p.search(decoded) for p in _DIRECTIVE_PATTERNS) or _ROLE_DELIMITER_RE.search(
-                decoded
-            ):
-                findings.append("encoded-directive-payload")
-                quarantined.append(f"[base64-decoded] {decoded[:200]}")
-                cleaned = cleaned.replace(blob, " ")
-        except Exception:
-            # Non-base64 alphanumeric tokens are harmlessly ignored
-            findings = findings
+    cleaned = _strip_encoded_directives(_HTML_COMMENT_RE.sub(" ", cleaned), findings, quarantined)
 
     safe_lines: list[str] = []
     for line in re.split(r"[\r\n]+|(?<=[.!?])\s+", cleaned):
         segment = line.strip()
         if not segment:
             continue
-        is_role_tag = bool(_ROLE_DELIMITER_RE.search(segment))
-        is_directive = any(pat.search(segment) for pat in _DIRECTIVE_PATTERNS)
-        if is_role_tag or is_directive:
+        if _ROLE_DELIMITER_RE.search(segment) or any(pat.search(segment) for pat in _DIRECTIVE_PATTERNS):
             findings.append("instruction-or-code-directive")
             quarantined.append(segment)
         else:
             safe_lines.append(segment)
 
     sanitized_text = " ".join(safe_lines).strip()
-
     if not findings:
         return SanitizationResult(SecurityStatus.CLEAN, sanitized_text, [], None)
 
@@ -325,7 +319,6 @@ def analyze_and_sanitize_untrusted_text(raw_text: str) -> SanitizationResult:
             quarantined,
             f"Blocked untrusted payload containing only non-factual directives ({unique_findings}).",
         )
-    # If hidden instructions outnumbered or heavily mixed with factual lines, quarantine for review
     if len(quarantined) >= len(safe_lines) and len(quarantined) >= 2:
         return SanitizationResult(
             SecurityStatus.QUARANTINED,

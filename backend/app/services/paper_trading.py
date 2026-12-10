@@ -161,28 +161,41 @@ def reset_paper_portfolio(
     return portfolio
 
 
+def _latest_snapshots_map(db: Session, instrument_ids: list[str]) -> dict[str, MarketSnapshot]:
+    """Batch-load the latest MarketSnapshot per instrument in a single ordered query."""
+    unique_ids = sorted(set(instrument_ids))
+    if not unique_ids:
+        return {}
+    rows = db.scalars(
+        select(MarketSnapshot)
+        .where(MarketSnapshot.instrument_id.in_(unique_ids))
+        .order_by(MarketSnapshot.fetched_at.desc())
+    ).all()
+    latest: dict[str, MarketSnapshot] = {}
+    for row in rows:
+        if row.instrument_id not in latest:
+            latest[row.instrument_id] = row
+    return latest
+
+
 def compute_portfolio_valuation(
     db: Session, portfolio: PaperPortfolio
 ) -> tuple[float, float, list[dict[str, Any]]]:
     """Compute equity, drawdown, and per-position metrics reconciling directly to total equity."""
     cfg = get_settings()
-    positions = list(
-        db.scalars(
+    positions = [
+        p
+        for p in db.scalars(
             select(PaperPosition).where(PaperPosition.portfolio_id == portfolio.portfolio_id)
         ).all()
-    )
+        if p.quantity > 0
+    ]
+    snaps_by_inst = _latest_snapshots_map(db, [p.instrument_id for p in positions])
     pos_views: list[dict[str, Any]] = []
     holdings_value = 0.0
 
     for pos in positions:
-        if pos.quantity <= 0:
-            continue
-        latest_snap = db.scalar(
-            select(MarketSnapshot)
-            .where(MarketSnapshot.instrument_id == pos.instrument_id)
-            .order_by(MarketSnapshot.fetched_at.desc())
-            .limit(1)
-        )
+        latest_snap = snaps_by_inst.get(pos.instrument_id)
         mark_price = float(latest_snap.raw_price if latest_snap else pos.average_price)
         mv = round(pos.quantity * mark_price, 2)
         gross_cost = pos.quantity * pos.average_price

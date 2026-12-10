@@ -10,7 +10,6 @@ from app.core.config import get_settings
 from app.db.models import (
     IdempotencyRecord,
     Instrument,
-    MarketSnapshot,
     PaperOrder,
     PaperPortfolio,
     PaperPosition,
@@ -30,7 +29,11 @@ from app.services.market_data import (
     determine_market_session_status,
     next_nse_open_utc,
 )
-from app.services.paper_trading import _record_rejected_trade, execute_paper_trade
+from app.services.paper_trading import (
+    _latest_snapshots_map,
+    _record_rejected_trade,
+    execute_paper_trade,
+)
 
 
 def _save_order_idempotency(
@@ -349,14 +352,25 @@ def evaluate_stop_target_triggers(db: Session, *, portfolio: PaperPortfolio) -> 
             )
         ).all()
     )
+    pending_orders = list(
+        db.scalars(
+            select(PaperOrder).where(
+                PaperOrder.portfolio_id == portfolio.portfolio_id,
+                PaperOrder.status == OrderStatus.PENDING.value,
+            )
+        ).all()
+    )
+    all_inst_ids = sorted({p.instrument_id for p in positions} | {o.instrument_id for o in pending_orders})
+    snaps_by_inst = _latest_snapshots_map(db, all_inst_ids)
+    insts_by_id = (
+        {i.instrument_id: i for i in db.scalars(select(Instrument).where(Instrument.instrument_id.in_(all_inst_ids))).all()}
+        if all_inst_ids
+        else {}
+    )
+
     for pos in positions:
-        inst = db.get(Instrument, pos.instrument_id)
-        latest_snap = db.scalar(
-            select(MarketSnapshot)
-            .where(MarketSnapshot.instrument_id == pos.instrument_id)
-            .order_by(MarketSnapshot.fetched_at.desc())
-            .limit(1)
-        )
+        inst = insts_by_id.get(pos.instrument_id)
+        latest_snap = snaps_by_inst.get(pos.instrument_id)
         if not inst or not latest_snap:
             continue
         mark = float(latest_snap.raw_price)
@@ -382,22 +396,9 @@ def evaluate_stop_target_triggers(db: Session, *, portfolio: PaperPortfolio) -> 
                 )
             )
 
-    pending_orders = list(
-        db.scalars(
-            select(PaperOrder).where(
-                PaperOrder.portfolio_id == portfolio.portfolio_id,
-                PaperOrder.status == OrderStatus.PENDING.value,
-            )
-        ).all()
-    )
     for ord_row in pending_orders:
-        inst = db.get(Instrument, ord_row.instrument_id)
-        latest_snap = db.scalar(
-            select(MarketSnapshot)
-            .where(MarketSnapshot.instrument_id == ord_row.instrument_id)
-            .order_by(MarketSnapshot.fetched_at.desc())
-            .limit(1)
-        )
+        inst = insts_by_id.get(ord_row.instrument_id)
+        latest_snap = snaps_by_inst.get(ord_row.instrument_id)
         if not inst or not latest_snap:
             continue
         sess = determine_market_session_status(instrument_status=inst.status, is_halted=latest_snap.is_halted)

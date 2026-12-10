@@ -1,4 +1,4 @@
-import { render, screen, waitFor } from "@testing-library/react";
+import { act, render, screen, waitFor } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import App from "../App";
@@ -150,7 +150,12 @@ describe("Interactive Guided Product Tour (Multi-Page & EN/Hindi)", () => {
 
     // Simulate reload: Hindi Scanner tour should NOT auto-launch again
     render(<App autoTour />);
-    await new Promise((r) => setTimeout(r, 450));
+    expect(
+      await screen.findByRole("button", { name: /Find Best Opportunity|सर्वश्रेष्ठ अवसर खोजें/i }),
+    ).toBeInTheDocument();
+    await act(async () => {
+      await new Promise((r) => setTimeout(r, 450));
+    });
     expect(screen.queryByText(DICTIONARY.hi.tour.steps.sidebar.title)).not.toBeInTheDocument();
     expect(screen.queryByText(DICTIONARY.en.tour.steps.sidebar.title)).not.toBeInTheDocument();
   }, 15_000);

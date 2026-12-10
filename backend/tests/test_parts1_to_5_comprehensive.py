@@ -396,6 +396,18 @@ def test_part5_analytics_track_record_autolink_corporate_actions_and_reset(clien
     )
     assert pf_after_split["positions"][0]["quantity"] == 100
 
+    # Cross-tenant isolation check: another user applying a split cannot alter owner's position
+    attacker_headers = register_and_auth(client, "syn_other_corp@example.com")
+    client.post(
+        "/api/v1/portfolios/corporate-actions",
+        headers=attacker_headers,
+        json={"instrument_id": inst.instrument_id, "action_type": "SPLIT", "ratio_or_amount": 5.0},
+    )
+    pf_owner_check = next(
+        p for p in client.get("/api/v1/portfolios", headers=headers).json() if p["portfolio_id"] == pid
+    )
+    assert pf_owner_check["positions"][0]["quantity"] == 100
+
     # Close entire position via dedicated close endpoint -> auto-populates Track Record!
     closed = client.post(
         f"/api/v1/portfolios/{pid}/positions/{inst.instrument_id}/close",

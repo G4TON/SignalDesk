@@ -97,6 +97,138 @@ def _are_signals_suspended(db: Session) -> tuple[bool, str | None]:
     return False, None
 
 
+def _compute_signal_levels_and_qty(
+    *,
+    forecast: ForecastRun,
+    price: float,
+    virtual_capital: float | None,
+    settings,
+) -> tuple[float, float, float, float, float, int]:
+    """Derive entry band, profit target, volatility stop, R:R ratio, and permitted paper quantity."""
+    entry_min = round(price * (1.0 - settings.entry_band_lower_pct), 2)
+    entry_max = round(price * (1.0 + settings.entry_band_upper_pct), 2)
+
+    target_move_pct = max(settings.min_stop_distance_pct, forecast.upper_estimate * 0.80)
+    profit_target = round(price * (1.0 + target_move_pct), 2)
+
+    stop_distance_pct = max(
+        settings.min_stop_distance_pct,
+        forecast.forecast_uncertainty * settings.stop_loss_volatility_multiplier,
+    )
+    risk_threshold = round(max(0.01, price * (1.0 - stop_distance_pct)), 2)
+
+    actual_target_move = (profit_target - price) / max(price, 1e-6)
+    actual_stop_dist = (price - risk_threshold) / max(price, 1e-6)
+    risk_reward_ratio = round(actual_target_move / max(actual_stop_dist, 1e-6), 2)
+
+    capital = virtual_capital if virtual_capital and virtual_capital > 0 else settings.default_starting_capital
+    alloc_qty = int((capital * settings.signal_allocation_pct) // price)
+    risk_qty = int((capital * settings.default_risk_per_trade_pct) // max(0.01, price - risk_threshold))
+    est_qty = max(1, min(alloc_qty, risk_qty) if alloc_qty > 0 and risk_qty > 0 else max(alloc_qty, 1))
+    return entry_min, entry_max, profit_target, risk_threshold, risk_reward_ratio, est_qty
+
+
+def _collect_signal_blockers(
+    *,
+    forecast: ForecastRun,
+    snapshot: MarketSnapshot,
+    net_ret: float,
+    risk_reward_ratio: float,
+    verified_claim_count: int,
+    checked_forecast_count: int,
+    suspended: bool,
+    suspension_reason: str | None,
+    settings,
+) -> list[str]:
+    """Collect plain-language blocker explanations preventing immediate BUY_CONDITION_MET."""
+    checks = [
+        (suspended, suspension_reason or "Signals suspended by reliability drift guard."),
+        (snapshot.is_halted or snapshot.circuit_limit_hit, "Instrument trading halted or daily circuit limit hit."),
+        (
+            snapshot.market_session_status != MarketSessionStatus.OPEN.value,
+            f"NSE market session is {snapshot.market_session_status}.",
+        ),
+        (
+            verified_claim_count < settings.min_verified_claims_for_high_conf,
+            f"Low confidence: only {verified_claim_count} checked report(s) (< {settings.min_verified_claims_for_high_conf}).",
+        ),
+        (
+            checked_forecast_count < settings.min_checked_forecasts_for_high_conf,
+            f"Low confidence: only {checked_forecast_count} checked track-record forecast(s) (< {settings.min_checked_forecasts_for_high_conf}).",
+        ),
+        (
+            forecast.probability_positive < settings.min_win_prob_for_high_conf,
+            f"Low confidence: win probability {forecast.probability_positive:.0%} (< {settings.min_win_prob_for_high_conf:.0%}).",
+        ),
+        (
+            risk_reward_ratio < settings.min_risk_reward_ratio,
+            f"Risk/reward ratio {risk_reward_ratio:.2f}x is below minimum {settings.min_risk_reward_ratio:.2f}x.",
+        ),
+        (
+            net_ret < settings.min_signal_net_return,
+            f"Net expected return {net_ret:+.2%} is below +{settings.min_signal_net_return:.2%} entry threshold.",
+        ),
+        (
+            forecast.probability_positive < settings.min_signal_win_probability,
+            f"Win probability {forecast.probability_positive:.0%} is below {settings.min_signal_win_probability:.0%} BUY threshold.",
+        ),
+    ]
+    return [msg for failed, msg in checks if failed]
+
+
+def _evaluate_signal_blockers_and_state(
+    *,
+    forecast: ForecastRun,
+    snapshot: MarketSnapshot,
+    net_ret: float,
+    risk_reward_ratio: float,
+    verified_claim_count: int,
+    checked_forecast_count: int,
+    suspended: bool,
+    suspension_reason: str | None,
+    settings,
+) -> tuple[SignalState, list[str], bool, str | None]:
+    """Compute confidence flags, plain blocker explanations, and gated SignalState."""
+    is_low_confidence = bool(forecast.is_low_confidence) or (
+        verified_claim_count < settings.min_verified_claims_for_high_conf
+        or checked_forecast_count < settings.min_checked_forecasts_for_high_conf
+        or forecast.probability_positive < settings.min_win_prob_for_high_conf
+    )
+    blockers = _collect_signal_blockers(
+        forecast=forecast,
+        snapshot=snapshot,
+        net_ret=net_ret,
+        risk_reward_ratio=risk_reward_ratio,
+        verified_claim_count=verified_claim_count,
+        checked_forecast_count=checked_forecast_count,
+        suspended=suspended,
+        suspension_reason=suspension_reason,
+        settings=settings,
+    )
+
+    recheck_reason: str | None = None
+    if suspended or snapshot.is_halted or snapshot.circuit_limit_hit:
+        state = SignalState.WAIT
+        recheck_reason = suspension_reason or "Trading paused or daily price limit reached."
+    elif net_ret <= settings.exit_signal_net_return_threshold:
+        state = SignalState.EXIT_CONDITION_MET
+    elif (
+        net_ret >= settings.min_signal_net_return
+        and forecast.probability_positive >= settings.min_signal_win_probability
+        and risk_reward_ratio >= settings.min_risk_reward_ratio
+        and not is_low_confidence
+        and snapshot.market_session_status == MarketSessionStatus.OPEN.value
+    ):
+        state = SignalState.BUY_CONDITION_MET
+        blockers = []
+    elif net_ret > 0.0 and forecast.probability_positive >= settings.min_watch_win_probability:
+        state = SignalState.WATCH
+    else:
+        state = SignalState.NO_SIGNAL
+
+    return state, blockers, is_low_confidence, recheck_reason
+
+
 def create_or_update_signal_from_forecast(
     db: Session,
     *,
@@ -114,14 +246,10 @@ def create_or_update_signal_from_forecast(
     price = float(forecast.starting_price)
     days = HORIZON_DAYS.get(forecast.forecast_horizon, 30)
     now = datetime.now(UTC)
-    expiry_days = max(
-        settings.signal_min_expiry_days, min(days, settings.signal_max_expiry_days)
-    )
+    expiry_days = max(settings.signal_min_expiry_days, min(days, settings.signal_max_expiry_days))
     expiry = now + timedelta(days=expiry_days)
 
-    cost_pct = float(
-        (forecast.transaction_cost_assumptions or {}).get("total_round_trip_cost_pct", 0.0)
-    )
+    cost_pct = float((forecast.transaction_cost_assumptions or {}).get("total_round_trip_cost_pct", 0.0))
     gross_ret = (
         float(forecast.gross_expected_return)
         if forecast.gross_expected_return is not None
@@ -133,96 +261,26 @@ def create_or_update_signal_from_forecast(
         else float(forecast.expected_return)
     )
 
-    entry_min = round(price * (1.0 - settings.entry_band_lower_pct), 2)
-    entry_max = round(price * (1.0 + settings.entry_band_upper_pct), 2)
-
-    # Profit target derives from upper confidence bound, floored safely above transaction friction
-    target_move_pct = max(settings.min_stop_distance_pct, forecast.upper_estimate * 0.80)
-    profit_target = round(price * (1.0 + target_move_pct), 2)
-
-    # Stop-loss uses volatility-based distance from config instead of reusing downside scenario
-    stop_distance_pct = max(
-        settings.min_stop_distance_pct,
-        forecast.forecast_uncertainty * settings.stop_loss_volatility_multiplier,
+    entry_min, entry_max, profit_target, risk_threshold, risk_reward_ratio, est_qty = (
+        _compute_signal_levels_and_qty(
+            forecast=forecast, price=price, virtual_capital=virtual_capital, settings=settings
+        )
     )
-    risk_threshold = round(max(0.01, price * (1.0 - stop_distance_pct)), 2)
     stop_loss_method = "VOLATILITY_STOP"
-
-    actual_target_move = (profit_target - price) / max(price, 1e-6)
-    actual_stop_dist = (price - risk_threshold) / max(price, 1e-6)
-    risk_reward_ratio = round(actual_target_move / max(actual_stop_dist, 1e-6), 2)
-
-    capital = virtual_capital if virtual_capital and virtual_capital > 0 else settings.default_starting_capital
-    # Position estimate respects both configured single-allocation cap and risk-per-trade stop budget
-    alloc_qty = int((capital * settings.signal_allocation_pct) // price)
-    risk_budget_inr = capital * settings.default_risk_per_trade_pct
-    risk_per_share = max(0.01, price - risk_threshold)
-    risk_qty = int(risk_budget_inr // risk_per_share)
-    est_qty = max(1, min(alloc_qty, risk_qty) if alloc_qty > 0 and risk_qty > 0 else max(alloc_qty, 1))
-
     verified_claim_count = len(forecast.evidence_ids or [])
     checked_forecast_count = int(db.scalar(select(func.count(ForecastOutcome.outcome_id))) or 0)
-    is_low_confidence = bool(forecast.is_low_confidence) or (
-        verified_claim_count < settings.min_verified_claims_for_high_conf
-        or checked_forecast_count < settings.min_checked_forecasts_for_high_conf
-        or forecast.probability_positive < settings.min_win_prob_for_high_conf
+
+    state, blocker_reasons, is_low_confidence, recheck_reason = _evaluate_signal_blockers_and_state(
+        forecast=forecast,
+        snapshot=snapshot,
+        net_ret=net_ret,
+        risk_reward_ratio=risk_reward_ratio,
+        verified_claim_count=verified_claim_count,
+        checked_forecast_count=checked_forecast_count,
+        suspended=suspended,
+        suspension_reason=suspension_reason,
+        settings=settings,
     )
-
-    blocker_reasons: list[str] = []
-    if suspended:
-        blocker_reasons.append(suspension_reason or "Signals suspended by reliability drift guard.")
-    if snapshot.is_halted or snapshot.circuit_limit_hit:
-        blocker_reasons.append("Instrument trading halted or daily circuit limit hit.")
-    if snapshot.market_session_status != MarketSessionStatus.OPEN.value:
-        blocker_reasons.append(f"NSE market session is {snapshot.market_session_status}.")
-    if is_low_confidence:
-        if verified_claim_count < settings.min_verified_claims_for_high_conf:
-            blocker_reasons.append(
-                f"Low confidence: only {verified_claim_count} checked report(s) (< {settings.min_verified_claims_for_high_conf})."
-            )
-        if checked_forecast_count < settings.min_checked_forecasts_for_high_conf:
-            blocker_reasons.append(
-                f"Low confidence: only {checked_forecast_count} checked track-record forecast(s) (< {settings.min_checked_forecasts_for_high_conf})."
-            )
-        if forecast.probability_positive < settings.min_win_prob_for_high_conf:
-            blocker_reasons.append(
-                f"Low confidence: win probability {forecast.probability_positive:.0%} (< {settings.min_win_prob_for_high_conf:.0%})."
-            )
-    if risk_reward_ratio < settings.min_risk_reward_ratio:
-        blocker_reasons.append(
-            f"Risk/reward ratio {risk_reward_ratio:.2f}x is below minimum {settings.min_risk_reward_ratio:.2f}x."
-        )
-    if net_ret < settings.min_signal_net_return:
-        blocker_reasons.append(
-            f"Net expected return {net_ret:+.2%} is below +{settings.min_signal_net_return:.2%} entry threshold."
-        )
-    if forecast.probability_positive < settings.min_signal_win_probability:
-        blocker_reasons.append(
-            f"Win probability {forecast.probability_positive:.0%} is below {settings.min_signal_win_probability:.0%} BUY threshold."
-        )
-
-    recheck_reason: str | None = None
-    if suspended or snapshot.is_halted or snapshot.circuit_limit_hit:
-        state = SignalState.WAIT
-        recheck_reason = suspension_reason or "Trading paused or daily price limit reached."
-    elif net_ret <= settings.exit_signal_net_return_threshold:
-        state = SignalState.EXIT_CONDITION_MET
-    elif (
-        net_ret >= settings.min_signal_net_return
-        and forecast.probability_positive >= settings.min_signal_win_probability
-        and risk_reward_ratio >= settings.min_risk_reward_ratio
-        and not is_low_confidence
-        and snapshot.market_session_status == MarketSessionStatus.OPEN.value
-    ):
-        state = SignalState.BUY_CONDITION_MET
-        blocker_reasons = []
-    elif (
-        net_ret > 0.0
-        and forecast.probability_positive >= settings.min_watch_win_probability
-    ):
-        state = SignalState.WATCH
-    else:
-        state = SignalState.NO_SIGNAL
 
     dedup_key = build_signal_dedup_key(
         instrument_id=forecast.instrument_id,

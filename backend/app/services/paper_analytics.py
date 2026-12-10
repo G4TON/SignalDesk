@@ -3,6 +3,7 @@
 import csv
 import io
 import json
+from collections import defaultdict
 from datetime import UTC, datetime
 from typing import Any
 
@@ -32,35 +33,43 @@ def _safe_csv_cell(value: Any) -> Any:
     return value
 
 
-def _estimate_benchmark_equity_from_snapshots(
-    db: Session,
+def _load_snapshot_series_map(db: Session, instrument_ids: list[str]) -> dict[str, list[MarketSnapshot]]:
+    """Batch-load ordered snapshots for all traded instruments in a single query."""
+    unique_ids = sorted(set(instrument_ids))
+    if not unique_ids:
+        return {}
+    rows = db.scalars(
+        select(MarketSnapshot)
+        .where(MarketSnapshot.instrument_id.in_(unique_ids))
+        .order_by(MarketSnapshot.fetched_at.asc())
+    ).all()
+    series_map: dict[str, list[MarketSnapshot]] = defaultdict(list)
+    for row in rows:
+        series_map[row.instrument_id].append(row)
+    return series_map
+
+
+def _estimate_benchmark_equity_from_map(
+    series_map: dict[str, list[MarketSnapshot]],
     *,
     start_cap: float,
-    instrument_ids: list[str],
     as_of: datetime,
 ) -> float:
-    """Estimate benchmark-adjusted equity from stored market snapshots of traded instruments."""
-    if not instrument_ids:
+    """Estimate benchmark-adjusted equity from pre-loaded market snapshots without extra DB queries."""
+    if not series_map:
         return round(start_cap, 2)
+    as_of_utc = ensure_utc_required(as_of)
     ratios: list[float] = []
-    for inst_id in set(instrument_ids):
-        snaps = list(
-            db.scalars(
-                select(MarketSnapshot)
-                .where(MarketSnapshot.instrument_id == inst_id)
-                .order_by(MarketSnapshot.fetched_at.asc())
-            ).all()
-        )
+    for snaps in series_map.values():
         if len(snaps) < 2 or snaps[0].raw_price <= 0:
             continue
-        nearest = snaps[-1]
+        nearest = snaps[0]
         for s in snaps:
-            if ensure_utc_required(s.fetched_at) <= ensure_utc_required(as_of):
+            if ensure_utc_required(s.fetched_at) <= as_of_utc:
                 nearest = s
         ratios.append(float(nearest.raw_price) / float(snaps[0].raw_price))
     if not ratios:
         return round(start_cap, 2)
-    # Use half-beta broad market proxy factor relative to single-stock move so curve stays realistic
     avg_move = (sum(ratios) / len(ratios)) - 1.0
     return round(start_cap * (1.0 + avg_move * 0.5), 2)
 
@@ -75,7 +84,7 @@ def apply_corporate_action(
     notes: str | None,
     actor_user_id: str,
 ) -> CorporateAction:
-    """Apply DIVIDEND, SPLIT, or BONUS adjustments uniformly to open positions and portfolio cash."""
+    """Apply DIVIDEND, SPLIT, or BONUS strictly to positions inside the caller's own portfolios."""
     action = CorporateAction(
         instrument_id=instrument.instrument_id,
         ticker=instrument.ticker,
@@ -89,7 +98,10 @@ def apply_corporate_action(
 
     positions = list(
         db.scalars(
-            select(PaperPosition).where(
+            select(PaperPosition)
+            .join(PaperPortfolio, PaperPortfolio.portfolio_id == PaperPosition.portfolio_id)
+            .where(
+                PaperPortfolio.user_id == actor_user_id,
                 PaperPosition.instrument_id == instrument.instrument_id,
                 PaperPosition.quantity > 0,
             )
@@ -125,6 +137,7 @@ def apply_corporate_action(
             "instrument_id": instrument.instrument_id,
             "action_type": action_type.value,
             "ratio_or_amount": ratio_or_amount,
+            "affected_positions": len(positions),
         },
     )
     return action
@@ -157,11 +170,11 @@ def compute_portfolio_analytics(db: Session, portfolio: PaperPortfolio) -> dict[
     def _avg(rows: list[PaperTrade], net: bool) -> float | None:
         if not rows:
             return None
-        vals = [float(r.realized_pnl_net if net else r.realized_pnl_gross or 0.0) for r in rows]
+        vals = [float((r.realized_pnl_net if net else r.realized_pnl_gross) or 0.0) for r in rows]
         return round(sum(vals) / len(vals), 2)
 
     start_cap = float(portfolio.initial_capital)
-    inst_ids = [t.instrument_id for t in trades]
+    series_map = _load_snapshot_series_map(db, [t.instrument_id for t in trades])
     curve: list[dict[str, Any]] = [
         {
             "timestamp": ensure_utc_required(portfolio.created_at),
@@ -171,7 +184,7 @@ def compute_portfolio_analytics(db: Session, portfolio: PaperPortfolio) -> dict[
             "benchmark_equity": round(start_cap, 2),
         }
     ]
-    cum_real_gross, cum_real_net, cum_fees = 0.0, 0.0, 0.0
+    cum_real_gross, cum_fees = 0.0, 0.0
     peak_incl, peak_excl = start_cap, start_cap
     max_dd_incl, max_dd_excl = 0.0, 0.0
 
@@ -179,11 +192,11 @@ def compute_portfolio_analytics(db: Session, portfolio: PaperPortfolio) -> dict[
         cum_fees += float(t.estimated_fees_and_taxes or 0.0)
         if t.side == TradeSide.SELL.value:
             cum_real_gross += float(t.realized_pnl_gross or 0.0)
-            cum_real_net += float(t.realized_pnl_net or 0.0)
-        eq_incl = round(start_cap + cum_real_net - (cum_fees if t.side == TradeSide.BUY.value else 0.0), 2)
+        # Reconciles across open & closed trades: cash+book equity incl fees minus cumulative charges
+        eq_incl = round(start_cap + cum_real_gross - cum_fees, 2)
         eq_excl = round(start_cap + cum_real_gross, 2)
-        bench_eq = _estimate_benchmark_equity_from_snapshots(
-            db, start_cap=start_cap, instrument_ids=inst_ids, as_of=ensure_utc_required(t.executed_at)
+        bench_eq = _estimate_benchmark_equity_from_map(
+            series_map, start_cap=start_cap, as_of=ensure_utc_required(t.executed_at)
         )
         peak_incl = max(peak_incl, eq_incl)
         peak_excl = max(peak_excl, eq_excl)
@@ -208,8 +221,8 @@ def compute_portfolio_analytics(db: Session, portfolio: PaperPortfolio) -> dict[
             "label": "Current",
             "equity_incl_fees": equity_incl,
             "equity_excl_fees": eq_excl_now,
-            "benchmark_equity": _estimate_benchmark_equity_from_snapshots(
-                db, start_cap=start_cap, instrument_ids=inst_ids, as_of=datetime.now(UTC)
+            "benchmark_equity": _estimate_benchmark_equity_from_map(
+                series_map, start_cap=start_cap, as_of=datetime.now(UTC)
             ),
         }
     )
