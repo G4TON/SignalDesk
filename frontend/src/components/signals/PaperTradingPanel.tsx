@@ -210,7 +210,9 @@ export function PaperTradingPanel({
 
           {blockedSignalState ? (
             <div className="banner banner-warning small" role="status">
-              {t.paperTrading.blockedPrefix} {selectedSignal.state} {t.paperTrading.blockedSuffix}
+              {t.paperTrading.blockedPrefix}{" "}
+              {t.badges.signalStates[selectedSignal.state] ?? selectedSignal.state}{" "}
+              {t.paperTrading.blockedSuffix}
             </div>
           ) : null}
 
@@ -248,8 +250,8 @@ export function PaperTradingPanel({
                 value={orderType}
                 onChange={(e) => setOrderType(e.target.value as "MARKET" | "LIMIT")}
               >
-                <option value="MARKET">MARKET</option>
-                <option value="LIMIT">LIMIT</option>
+                <option value="MARKET">{t.options.orderTypes.MARKET}</option>
+                <option value="LIMIT">{t.options.orderTypes.LIMIT}</option>
               </select>
             </div>
             {orderType === "LIMIT" ? (

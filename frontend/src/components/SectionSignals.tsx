@@ -342,9 +342,9 @@ export function SectionSignals({
               value={rerunHorizon}
               onChange={(e) => setRerunHorizon(e.target.value as "7D" | "30D" | "90D")}
             >
-              <option value="7D">7D</option>
-              <option value="30D">30D</option>
-              <option value="90D">90D</option>
+              <option value="7D">{t.options.horizons["7D"]}</option>
+              <option value="30D">{t.options.horizons["30D"]}</option>
+              <option value="90D">{t.options.horizons["90D"]}</option>
             </select>
           </div>
 
@@ -356,8 +356,8 @@ export function SectionSignals({
               value={rerunDef}
               onChange={(e) => setRerunDef(e.target.value as ReturnDefinition)}
             >
-              <option value="TOTAL_RETURN">TOTAL_RETURN</option>
-              <option value="PRICE_RETURN">PRICE_RETURN</option>
+              <option value="TOTAL_RETURN">{t.options.returnDefs.TOTAL_RETURN}</option>
+              <option value="PRICE_RETURN">{t.options.returnDefs.PRICE_RETURN}</option>
             </select>
           </div>
 
@@ -541,7 +541,7 @@ export function SectionSignals({
                     <AlertTriangle size={15} className="text-warning" aria-hidden="true" />
                     <span>
                       <strong>{t.signals.fallbackStrong}</strong> {t.signals.fallbackBodyMid}{" "}
-                      {marketData.provider} ({formatFreshness(marketData.data_freshness_seconds)}),{" "}
+                      {marketData.provider} ({formatFreshness(marketData.data_freshness_seconds, language)}),{" "}
                       {t.signals.fallbackBodyEnd}
                     </span>
                   </div>
@@ -568,9 +568,10 @@ export function SectionSignals({
                     </div>
                     <div className="kpi-sub">
                       {marketData
-                        ? marketData.market_session_status
+                        ? (t.options.sessionStatuses[marketData.market_session_status] ??
+                          marketData.market_session_status)
                         : t.signals.snapshotFallbackWord}{" "}
-                      · {formatTimestampIst(marketData?.event_time ?? forecast?.price_timestamp)}
+                      · {formatTimestampIst(marketData?.event_time ?? forecast?.price_timestamp, language)}
                     </div>
                   </div>
 
@@ -581,7 +582,8 @@ export function SectionSignals({
                       {formatInr(selectedSignal.eligible_entry_max)}
                     </div>
                     <div className="kpi-sub">
-                      {t.signals.expiresPrefix} {formatTimestampIst(selectedSignal.forecast_expiry)}
+                      {t.signals.expiresPrefix}{" "}
+                      {formatTimestampIst(selectedSignal.forecast_expiry, language)}
                     </div>
                   </div>
 

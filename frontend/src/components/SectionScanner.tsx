@@ -249,8 +249,10 @@ export function SectionScanner({
               >
                 {scans.map((s) => (
                   <option key={s.scan_id} value={s.scan_id}>
-                    {formatTimestampIst(s.started_at)} · {s.forecast_horizon} ·{" "}
-                    {s.outcome_status ?? s.status}
+                    {formatTimestampIst(s.started_at, language)} ·{" "}
+                    {t.options.horizons[s.forecast_horizon] ?? s.forecast_horizon} ·{" "}
+                    {t.options.scanOutcomes[s.outcome_status ?? s.status] ??
+                      (s.outcome_status ?? s.status)}
                   </option>
                 ))}
               </select>
@@ -285,7 +287,7 @@ export function SectionScanner({
             >
               {sectors.map((sec) => (
                 <option key={sec} value={sec}>
-                  {sec === "ALL" ? t.scanner.allSectors : sec}
+                  {sec === "ALL" ? t.scanner.allSectors : (t.options.sectors[sec] ?? sec)}
                 </option>
               ))}
             </select>

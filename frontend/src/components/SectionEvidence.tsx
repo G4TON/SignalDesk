@@ -344,10 +344,10 @@ export function SectionEvidence({
                 onChange={(e) => setFactualFilter(e.target.value as "" | FactualStatus)}
               >
                 <option value="">{t.evidence.allFactual}</option>
-                <option value="VERIFIED">VERIFIED</option>
-                <option value="CONTRADICTED">CONTRADICTED</option>
-                <option value="UNVERIFIED">UNVERIFIED</option>
-                <option value="USER_CONFIRMED">USER_CONFIRMED</option>
+                <option value="VERIFIED">{t.options.factual.VERIFIED}</option>
+                <option value="CONTRADICTED">{t.options.factual.CONTRADICTED}</option>
+                <option value="UNVERIFIED">{t.options.factual.UNVERIFIED}</option>
+                <option value="USER_CONFIRMED">{t.options.factual.USER_CONFIRMED}</option>
               </select>
             </div>
             <div className="field" style={{ minWidth: 155 }}>
@@ -359,10 +359,10 @@ export function SectionEvidence({
                 onChange={(e) => setFakeFilter(e.target.value as "" | FakeDisputeStatus)}
               >
                 <option value="">{t.evidence.allFake}</option>
-                <option value="NONE">NONE</option>
-                <option value="OFFICIALLY_DENIED">OFFICIALLY_DENIED</option>
-                <option value="DISPUTED">DISPUTED</option>
-                <option value="CONFIRMED_FALSE">CONFIRMED_FALSE</option>
+                <option value="NONE">{t.options.fake.NONE}</option>
+                <option value="OFFICIALLY_DENIED">{t.options.fake.OFFICIALLY_DENIED}</option>
+                <option value="DISPUTED">{t.options.fake.DISPUTED}</option>
+                <option value="CONFIRMED_FALSE">{t.options.fake.CONFIRMED_FALSE}</option>
               </select>
             </div>
             <div className="field" style={{ minWidth: 155 }}>
@@ -374,10 +374,10 @@ export function SectionEvidence({
                 onChange={(e) => setSecurityFilter(e.target.value as "" | SecurityStatus)}
               >
                 <option value="">{t.evidence.allSec}</option>
-                <option value="CLEAN">CLEAN</option>
-                <option value="INJECTION_DETECTED">INJECTION_DETECTED</option>
-                <option value="QUARANTINED">QUARANTINED</option>
-                <option value="BLOCKED">BLOCKED</option>
+                <option value="CLEAN">{t.options.security.CLEAN}</option>
+                <option value="INJECTION_DETECTED">{t.options.security.INJECTION_DETECTED}</option>
+                <option value="QUARANTINED">{t.options.security.QUARANTINED}</option>
+                <option value="BLOCKED">{t.options.security.BLOCKED}</option>
               </select>
             </div>
           </div>

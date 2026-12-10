@@ -1,6 +1,6 @@
 import { render, screen, waitFor } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
-import { describe, expect, it, vi } from "vitest";
+import { beforeEach, describe, expect, it, vi } from "vitest";
 import App from "../App";
 import { ApiError } from "../api/client";
 import { api } from "../api/endpoints";
@@ -9,6 +9,13 @@ import { VoiceProvider } from "../context/VoiceContext";
 import { splitSpeechChunks, transliterateDevanagariToPhonetic } from "../utils/hindiPhonetics";
 
 describe("App Navigation, AuthModal & Accessibility", () => {
+  beforeEach(() => {
+    try {
+      window.localStorage?.clear?.();
+    } catch {
+      // Node test environment without backing localStorage file
+    }
+  });
   it("renders skip link, drift guard banner, switches tabs, and supports Escape on AuthModal", async () => {
     const user = userEvent.setup();
     vi.spyOn(api, "getHealth").mockResolvedValue({
@@ -84,12 +91,16 @@ describe("App Navigation, AuthModal & Accessibility", () => {
       expect(screen.getByRole("heading", { name: /Research & Evidence/i })).toBeInTheDocument();
     });
 
-    // Switch language to Hindi and verify full website localization + Global Voice toggle
+    // Switch language to Hindi and verify full website localization + persistence + Global Voice toggle
     await user.click(screen.getByRole("button", { name: "हिंदी" }));
     expect(document.documentElement.lang).toBe("hi");
+    if (typeof window.localStorage?.getItem === "function") {
+      expect(window.localStorage.getItem("signaldesk_lang")).toBe("hi");
+    }
     expect(screen.getByRole("tab", { name: /खरीद \/ बिक्री संकेत/i })).toBeInTheDocument();
     expect(screen.getByRole("tab", { name: /सर्वश्रेष्ठ अवसर खोजें/i })).toBeInTheDocument();
     expect(screen.getByRole("heading", { name: /शोध एवं प्रमाण/i })).toBeInTheDocument();
+    expect(screen.getByRole("option", { name: /प्रमाणित \(VERIFIED\)/i })).toBeInTheDocument();
     const voiceGuideBtn = screen.getByRole("button", { name: /आवाज़ गाइड: बंद/i });
     await user.click(voiceGuideBtn);
     expect(screen.getByRole("button", { name: /आवाज़ गाइड: चालू/i })).toBeInTheDocument();

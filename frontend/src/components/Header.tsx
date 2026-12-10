@@ -151,7 +151,8 @@ export function Header({
 
           <button
             type="button"
-            className={`btn btn-sm ${autoVoiceEnabled ? "btn-primary" : ""}`}
+            data-testid="voice-toggle-btn"
+            className={`btn btn-sm voice-toggle-btn ${autoVoiceEnabled ? "btn-primary" : ""}`}
             aria-pressed={autoVoiceEnabled}
             onClick={handleToggleAutoVoice}
             title={
@@ -171,7 +172,8 @@ export function Header({
           {onSpeakPage ? (
             <button
               type="button"
-              className="btn btn-sm"
+              data-testid="speak-page-btn"
+              className="btn btn-sm speak-page-btn"
               onClick={onSpeakPage}
               disabled={!speechSupported}
             >

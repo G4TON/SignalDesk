@@ -190,7 +190,7 @@ export function VoiceProvider({ children }: { children: ReactNode }) {
         return;
       }
 
-      const speakChunkAt = (idx: number) => {
+      const speakChunkAt = (idx: number, allowVoiceFallback = true) => {
         if (seq !== seqRef.current || idx >= chunks.length) {
           if (seq === seqRef.current) setActiveSpeakerId(null);
           return;
@@ -202,21 +202,32 @@ export function VoiceProvider({ children }: { children: ReactNode }) {
         }
         try {
           const utterance = new window.SpeechSynthesisUtterance(chunkText);
-          if (lang === "hi" && nativeHindiVoice) {
+          if (lang === "hi" && nativeHindiVoice && allowVoiceFallback) {
             utterance.lang = nativeHindiVoice.lang || "hi-IN";
             utterance.voice = nativeHindiVoice;
           } else {
-            utterance.lang = usePhoneticHindi ? "en-IN" : "en-IN";
-            if (fallbackEnglishVoice) utterance.voice = fallbackEnglishVoice;
+            utterance.lang = lang === "hi" && nativeHindiVoice ? "hi-IN" : "en-IN";
+            if (allowVoiceFallback && fallbackEnglishVoice) {
+              utterance.voice = fallbackEnglishVoice;
+            }
           }
           utterance.rate = speechRateRef.current;
           utterance.onend = () => {
-            if (seq === seqRef.current) speakChunkAt(idx + 1);
+            if (seq === seqRef.current) speakChunkAt(idx + 1, allowVoiceFallback);
           };
           utterance.onerror = () => {
+            // Retry once with browser default voice if a specific OS/cloud voice errored
+            if (seq === seqRef.current && allowVoiceFallback) {
+              speakChunkAt(idx, false);
+              return;
+            }
             if (seq === seqRef.current) setActiveSpeakerId(null);
           };
           window.speechSynthesis.speak(utterance);
+          // Workaround for Chrome/Edge where speechSynthesis stays paused after cancel()
+          if (window.speechSynthesis.paused) {
+            window.speechSynthesis.resume();
+          }
         } catch {
           if (seq === seqRef.current) setActiveSpeakerId(null);
         }

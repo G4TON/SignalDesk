@@ -434,6 +434,18 @@ export interface UiDictionary {
     securityStatuses: Record<SecurityStatus, string>;
     scopes: Record<RunScope, string>;
   };
+  options: {
+    horizons: Record<string, string>;
+    returnDefs: Record<string, string>;
+    orderTypes: Record<string, string>;
+    stances: Record<string, string>;
+    sectors: Record<string, string>;
+    sessionStatuses: Record<string, string>;
+    scanOutcomes: Record<string, string>;
+    factual: Record<FactualStatus, string>;
+    fake: Record<FakeDisputeStatus, string>;
+    security: Record<SecurityStatus, string>;
+  };
   accessibility: {
     title: string;
     intro: string;
@@ -917,6 +929,66 @@ export const DICTIONARY: Record<AppLanguage, UiDictionary> = {
       scopes: {
         BASELINE: "BASELINE (VERIFIED)",
         SCENARIO: "SCENARIO (HYPOTHETICAL)",
+      },
+    },
+    options: {
+      horizons: {
+        "7D": "7D (7 Days)",
+        "30D": "30D (30 Days)",
+        "90D": "90D (90 Days)",
+      } as Record<string, string>,
+      returnDefs: {
+        TOTAL_RETURN: "TOTAL_RETURN (incl. Dividends)",
+        PRICE_RETURN: "PRICE_RETURN (Price only)",
+      } as Record<string, string>,
+      orderTypes: {
+        MARKET: "MARKET (Live price)",
+        LIMIT: "LIMIT (Custom price)",
+      } as Record<string, string>,
+      stances: {
+        SUPPORTS: "SUPPORTS",
+        CONTRADICTS: "CONTRADICTS",
+        OFFICIAL_DENIAL: "OFFICIAL_DENIAL",
+        DISPUTED: "DISPUTED",
+      } as Record<string, string>,
+      sectors: {
+        "Banking & Financial Services": "Banking & Financial Services",
+        "Consumer Tech": "Consumer Tech",
+        "Energy & Conglomerate": "Energy & Conglomerate",
+        FMCG: "FMCG",
+        "Information Technology": "Information Technology",
+        Pharmaceuticals: "Pharmaceuticals",
+      } as Record<string, string>,
+      sessionStatuses: {
+        OPEN: "Market OPEN",
+        CLOSED: "Market CLOSED",
+        PRE_OPEN: "Pre-Open",
+        POST_CLOSE: "Post-Close",
+      } as Record<string, string>,
+      scanOutcomes: {
+        OPPORTUNITY_FOUND: "Opportunity Found",
+        NO_RELIABLE_OPPORTUNITY: "NO_RELIABLE_OPPORTUNITY",
+        RUNNING: "Running",
+        COMPLETED: "Completed",
+        FAILED: "Failed",
+      } as Record<string, string>,
+      factual: {
+        VERIFIED: "VERIFIED",
+        CONTRADICTED: "CONTRADICTED",
+        UNVERIFIED: "UNVERIFIED",
+        USER_CONFIRMED: "USER_CONFIRMED",
+      },
+      fake: {
+        NONE: "NONE",
+        OFFICIALLY_DENIED: "OFFICIALLY_DENIED",
+        DISPUTED: "DISPUTED",
+        CONFIRMED_FALSE: "CONFIRMED_FALSE",
+      },
+      security: {
+        CLEAN: "CLEAN",
+        INJECTION_DETECTED: "INJECTION_DETECTED",
+        QUARANTINED: "QUARANTINED",
+        BLOCKED: "BLOCKED",
       },
     },
     accessibility: {
@@ -1411,6 +1483,66 @@ export const DICTIONARY: Record<AppLanguage, UiDictionary> = {
       scopes: {
         BASELINE: "मुख्य प्रमाणित (BASELINE)",
         SCENARIO: "काल्पनिक (SCENARIO)",
+      },
+    },
+    options: {
+      horizons: {
+        "7D": "7 दिन (7D)",
+        "30D": "30 दिन (30D)",
+        "90D": "90 दिन (90D)",
+      },
+      returnDefs: {
+        TOTAL_RETURN: "कुल रिटर्न (लाभांश सहित)",
+        PRICE_RETURN: "केवल कीमत रिटर्न (PRICE_RETURN)",
+      },
+      orderTypes: {
+        MARKET: "मार्केट ऑर्डर (ताज़ा भाव)",
+        LIMIT: "लिमिट ऑर्डर (तय भाव)",
+      },
+      stances: {
+        SUPPORTS: "समर्थन (SUPPORTS)",
+        CONTRADICTS: "खंडन (CONTRADICTS)",
+        OFFICIAL_DENIAL: "आधिकारिक खंडन",
+        DISPUTED: "विवादित (DISPUTED)",
+      },
+      sectors: {
+        "Banking & Financial Services": "बैंकिंग एवं वित्तीय सेवाएं",
+        "Consumer Tech": "कंज्यूमर टेक",
+        "Energy & Conglomerate": "ऊर्जा एवं समूह",
+        FMCG: "दैनिक उपभोक्ता वस्तुएं (FMCG)",
+        "Information Technology": "सूचना प्रौद्योगिकी (IT)",
+        Pharmaceuticals: "फार्मास्युटिकल्स (दवाइयां)",
+      },
+      sessionStatuses: {
+        OPEN: "बाज़ार खुला है",
+        CLOSED: "बाज़ार बंद है",
+        PRE_OPEN: "प्री-ओपन सत्र",
+        POST_CLOSE: "पोस्ट-क्लोज़ सत्र",
+      },
+      scanOutcomes: {
+        OPPORTUNITY_FOUND: "अवसर मिला",
+        NO_RELIABLE_OPPORTUNITY: "कोई विश्वसनीय अवसर नहीं",
+        RUNNING: "स्कैन जारी",
+        COMPLETED: "पूर्ण",
+        FAILED: "विफल",
+      },
+      factual: {
+        VERIFIED: "प्रमाणित (VERIFIED)",
+        CONTRADICTED: "खंडित / गलत (CONTRADICTED)",
+        UNVERIFIED: "अप्रमाणित (UNVERIFIED)",
+        USER_CONFIRMED: "उपयोगकर्ता पुष्ट (USER_CONFIRMED)",
+      },
+      fake: {
+        NONE: "कोई विवाद नहीं (NONE)",
+        OFFICIALLY_DENIED: "आधिकारिक खंडन",
+        DISPUTED: "विवादित (DISPUTED)",
+        CONFIRMED_FALSE: "झूठा साबित",
+      },
+      security: {
+        CLEAN: "सुरक्षित (CLEAN)",
+        INJECTION_DETECTED: "छिपा निर्देश पकड़ा गया",
+        QUARANTINED: "क्वारंटीन (अलग किया)",
+        BLOCKED: "अवरुद्ध (BLOCKED)",
       },
     },
     accessibility: {

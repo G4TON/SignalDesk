@@ -143,10 +143,10 @@ export function PriceForecastChart({ forecast, marketData }: PriceForecastChartP
               : `Reference Snapshot & ${forecast.forecast_horizon} Projected Price Range (INR)`}
           </h3>
           <div className="small muted">
-            {t.chart.horizonLabel}: {forecast.forecast_horizon} · {t.chart.benchmarkLabel}:{" "}
+            {t.chart.horizonLabel}: {t.options.horizons[forecast.forecast_horizon] ?? forecast.forecast_horizon} · {t.chart.benchmarkLabel}:{" "}
             {forecast.benchmark} · {t.chart.uncertaintyLabel} σ ={" "}
             {formatPct(forecast.forecast_uncertainty, 2)} ·{" "}
-            {formatTimestampIst(forecast.price_timestamp)}
+            {formatTimestampIst(forecast.price_timestamp, language)}
           </div>
         </div>
         <div className="row-wrap">

@@ -50,7 +50,8 @@ export function ScanCandidateCard({
             {sanitizeDisplayText(candidate.company_name)} ({candidate.ticker})
           </h3>
           <div className="small muted">
-            {sanitizeDisplayText(candidate.sector)} · {forecastHorizon} {t.scanner.horizonSuffix}
+            {sanitizeDisplayText(t.options.sectors[candidate.sector] ?? candidate.sector)} ·{" "}
+            {t.options.horizons[forecastHorizon] ?? forecastHorizon} {t.scanner.horizonSuffix}
           </div>
         </div>
         <div className="row-wrap">

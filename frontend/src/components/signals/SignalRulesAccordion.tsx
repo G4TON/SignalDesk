@@ -112,7 +112,7 @@ export function SignalRulesAccordion({
                 >
                   {nextStates.map((st) => (
                     <option key={st} value={st}>
-                      {st}
+                      {t.badges.signalStates[st] ?? st}
                     </option>
                   ))}
                 </select>

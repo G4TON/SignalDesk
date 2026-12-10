@@ -44,24 +44,40 @@ export function formatInteger(value: number | null | undefined): string {
   return intFormatter.format(value);
 }
 
-export function formatTimestampIst(iso: string | null | undefined): string {
+export function formatTimestampIst(
+  iso: string | null | undefined,
+  language: "en" | "hi" = "en",
+): string {
   if (!iso) return "—";
   const parsed = new Date(iso);
-  if (Number.isNaN(parsed.getTime())) return "Invalid timestamp";
-  return new Intl.DateTimeFormat("en-IN", {
-    timeZone: "Asia/Kolkata",
-    day: "2-digit",
-    month: "short",
-    year: "numeric",
-    hour: "2-digit",
-    minute: "2-digit",
-    hour12: false,
-  }).format(parsed) + " IST";
+  if (Number.isNaN(parsed.getTime())) {
+    return language === "hi" ? "अमान्य समय" : "Invalid timestamp";
+  }
+  return (
+    new Intl.DateTimeFormat(language === "hi" ? "hi-IN" : "en-IN", {
+      timeZone: "Asia/Kolkata",
+      day: "2-digit",
+      month: "short",
+      year: "numeric",
+      hour: "2-digit",
+      minute: "2-digit",
+      hour12: false,
+    }).format(parsed) + " IST"
+  );
 }
 
-export function formatFreshness(seconds: number | null | undefined): string {
+export function formatFreshness(
+  seconds: number | null | undefined,
+  language: "en" | "hi" = "en",
+): string {
   if (seconds === null || seconds === undefined || !Number.isFinite(seconds)) {
-    return "Unknown freshness";
+    return language === "hi" ? "ताज़गी अज्ञात" : "Unknown freshness";
+  }
+  if (language === "hi") {
+    if (seconds < 60) return `${Math.round(seconds)} सेकंड पहले`;
+    if (seconds < 3600) return `${Math.round(seconds / 60)} मिनट पहले`;
+    if (seconds < 86400) return `${(seconds / 3600).toFixed(1)} घंटे पहले`;
+    return `${(seconds / 86400).toFixed(1)} दिन पहले`;
   }
   if (seconds < 60) return `${Math.round(seconds)}s ago`;
   if (seconds < 3600) return `${Math.round(seconds / 60)}m ago`;

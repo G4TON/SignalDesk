@@ -23,8 +23,31 @@ const defaultLanguageValue: LanguageContextValue = {
 
 const LanguageContext = createContext<LanguageContextValue>(defaultLanguageValue);
 
+const LANG_STORAGE_KEY = "signaldesk_lang";
+
+function readInitialLanguage(): AppLanguage {
+  if (typeof window === "undefined") return "en";
+  try {
+    const saved = window.localStorage.getItem(LANG_STORAGE_KEY);
+    return saved === "hi" ? "hi" : "en";
+  } catch {
+    return "en";
+  }
+}
+
 export function LanguageProvider({ children }: { children: ReactNode }) {
-  const [language, setLanguage] = useState<AppLanguage>("en");
+  const [language, setLanguageState] = useState<AppLanguage>(readInitialLanguage);
+
+  const setLanguage = (next: AppLanguage) => {
+    setLanguageState(next);
+    if (typeof window !== "undefined") {
+      try {
+        window.localStorage.setItem(LANG_STORAGE_KEY, next);
+      } catch {
+        // Ignore storage quota or private browsing errors
+      }
+    }
+  };
 
   useEffect(() => {
     document.documentElement.lang = language === "hi" ? "hi" : "en";

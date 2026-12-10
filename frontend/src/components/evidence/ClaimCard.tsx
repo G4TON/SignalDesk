@@ -344,7 +344,9 @@ export function ClaimCard({
                           ? t.claims.independentBadge
                           : t.claims.syndicatedBadge}
                       </span>
-                      <span className="badge badge-neutral">{ev.stance}</span>
+                      <span className="badge badge-neutral">
+                        {t.options.stances[ev.stance] ?? ev.stance}
+                      </span>
                     </div>
                     {safeHref ? (
                       <a href={safeHref} target="_blank" rel="noopener noreferrer">
@@ -424,10 +426,10 @@ export function ClaimCard({
                           )
                         }
                       >
-                        <option value="SUPPORTS">SUPPORTS</option>
-                        <option value="CONTRADICTS">CONTRADICTS</option>
-                        <option value="OFFICIAL_DENIAL">OFFICIAL_DENIAL</option>
-                        <option value="DISPUTED">DISPUTED</option>
+                        <option value="SUPPORTS">{t.options.stances.SUPPORTS}</option>
+                        <option value="CONTRADICTS">{t.options.stances.CONTRADICTS}</option>
+                        <option value="OFFICIAL_DENIAL">{t.options.stances.OFFICIAL_DENIAL}</option>
+                        <option value="DISPUTED">{t.options.stances.DISPUTED}</option>
                       </select>
                     </div>
                     <label className="row-wrap small" style={{ alignSelf: "end", cursor: "pointer" }}>

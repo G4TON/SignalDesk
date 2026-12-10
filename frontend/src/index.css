@@ -33,7 +33,7 @@
   --neutral-bg: rgba(161, 161, 170, 0.11);
   --neutral-border: rgba(161, 161, 170, 0.28);
 
-  --font-sans: "Inter", system-ui, -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif;
+  --font-sans: "Inter", "Noto Sans Devanagari", system-ui, -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif;
   --font-mono: "IBM Plex Mono", ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace;
 
   --radius-sm: 8px;
@@ -792,5 +792,24 @@ details.accordion[open] summary {
   }
   .panel {
     padding: 14px;
+  }
+}
+
+.lang-btn {
+  min-height: 30px;
+  padding: 5px 10px;
+  font-size: 12px;
+  border: 1px solid transparent;
+}
+
+.lang-btn.active {
+  border-color: var(--accent-primary-border);
+}
+
+@media (max-width: 640px) {
+  .select,
+  .input,
+  .header-controls {
+    max-width: 100%;
   }
 }
