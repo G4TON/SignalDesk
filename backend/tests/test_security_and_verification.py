@@ -567,3 +567,100 @@ def test_adversarial_whitespace_quarantine_isolation_and_profit_target(
             latest_price=sig_row.profit_target + 5.0,
         )
         assert updated.state == SignalState.EXIT_CONDITION_MET.value
+
+
+def test_adversarial_non_allowlist_verify_invalidated_rerun_and_cross_user_isolation(
+    client, db_session
+) -> None:
+    from app.db.models import Claim, Instrument
+    from app.schemas.enums import RunScope
+    from app.services.agents import filter_claims_for_scope
+
+    headers_a = register_and_auth(client, "usera_iso@example.com")
+    headers_b = register_and_auth(client, "userb_iso@example.com")
+
+    # 1. Two non-allowlisted random blog URLs cannot elevate an unverified rumor to VERIFIED
+    rumor = client.post(
+        "/api/v1/claims/submit",
+        headers=headers_a,
+        json={
+            "instrument_id": "NSE:TCS",
+            "content": "TCS allegedly won an undisclosed secret hardware lottery.",
+            "acknowledge_no_confidential_info": True,
+        },
+    ).json()["claims"][0]
+    cid = rumor["claim_id"]
+    for idx in (1, 2):
+        ver = client.post(
+            f"/api/v1/claims/{cid}/verify",
+            headers=headers_a,
+            json={
+                "source_url": f"https://untrusted-rumor-blog-{idx}.example/post",
+                "publisher_name": f"Random Blog {idx}",
+                "evidence_passage": f"Unverified blog {idx} repeats the same hardware rumor.",
+                "stance": "SUPPORTS",
+            },
+        )
+        assert ver.status_code == 200
+    assert ver.json()["factual_status"] == "UNVERIFIED"
+
+    # 2. User A verifies a private claim with an allowlisted domain; User B's SCENARIO must NOT see it
+    ver_ok = client.post(
+        f"/api/v1/claims/{cid}/verify",
+        headers=headers_a,
+        json={
+            "source_url": "https://www.reuters.com/technology/tcs-sample-notice",
+            "publisher_name": "Reuters",
+            "evidence_passage": "Authoritative filing confirms details for TCS hardware contract.",
+            "stance": "SUPPORTS",
+        },
+    )
+    assert ver_ok.status_code == 200
+    assert ver_ok.json()["factual_status"] == "VERIFIED"
+
+    claim_row = db_session.get(Claim, cid)
+    assert claim_row is not None
+    inst_row = db_session.get(Instrument, "NSE:TCS")
+    assert inst_row is not None
+    user_b_id = (
+        db_session.query(Claim).filter(Claim.claim_id == cid).first()
+    )
+    assert user_b_id is not None
+    # Query with a distinct synthetic user_id -> private claim cid must be excluded
+    leaked_check = filter_claims_for_scope(
+        db_session,
+        instrument_id="NSE:TCS",
+        run_scope=RunScope.SCENARIO,
+        user_id="usr_other_person",
+        included_claim_ids=[cid],
+    )
+    assert all(c.claim_id != cid for c in leaked_check)
+
+    # 3. Invalidated scenario cannot be resurrected via /forecasts/{instrument}/rerun
+    base_fct = client.post(
+        "/api/v1/forecasts/NSE:TCS/rerun",
+        headers=headers_b,
+        json={"forecast_horizon": "30D", "return_definition": "TOTAL_RETURN"},
+    ).json()
+    scen = client.post(
+        "/api/v1/scenarios",
+        headers=headers_b,
+        json={"name": "Disposable Scenario", "baseline_forecast_id": base_fct["forecast_id"], "included_claim_ids": []},
+    ).json()
+    wd = client.post(
+        f"/api/v1/scenarios/{scen['scenario_id']}/withdraw-assumption",
+        headers=headers_b,
+        json={"reason": "Withdrawn by user."},
+    )
+    assert wd.status_code == 200
+
+    resurrect = client.post(
+        "/api/v1/forecasts/NSE:TCS/rerun",
+        headers=headers_b,
+        json={
+            "forecast_horizon": "30D",
+            "return_definition": "TOTAL_RETURN",
+            "scenario_id": scen["scenario_id"],
+        },
+    )
+    assert resurrect.status_code == 400

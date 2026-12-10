@@ -1,33 +1,6 @@
-# SignalDesk AI — Frontend Application
+# SignalDesk AI
 
-React + TypeScript + Vite frontend for SignalDesk AI, consuming the canonical FastAPI backend contract (`docs/api/openapi.yaml`).
-
-## Sections
-1. **Find Best Opportunity** — One-click baseline stock scanner with scan progress, universe coverage, exclusion reasons, data freshness, top return candidate, risk-adjusted alternative, and `NO_RELIABLE_OPPORTUNITY` handling.
-2. **Buy / Sell Signals** — Backend-driven signal lifecycle (`NO_SIGNAL`, `WATCH`, `BUY_CONDITION_MET`, `HOLD`, `EXIT_CONDITION_MET`, `CLOSED`, `EXPIRED`, `RECHECK_REQUIRED`, `WAIT`), entry/exit/position/forecast displays, INR price & uncertainty chart, and manual paper-trading simulation.
-3. **Research & Evidence** — 3-axis claim verification (`factual_status`, `fake_dispute_status`, `security_status`), unverified claim decisions, two-stage confirmed-fake confirmation workflow, 4-agent debate (`BULL`, `BEAR`, `RISK`, `JUDGE`), Baseline vs. Scenario isolation, model reliability monitor, and SHA-256 audit trail.
-
-## Local Development
-
-```bash
-cd frontend
-cp .env.example .env
-npm install
-npm run dev
-```
-
-The dev server runs on `http://localhost:5173` (matching `SIGNALDESK_CORS_ORIGINS`) and proxies `/api` requests to `http://127.0.0.1:8000`.
-
-## Tests & Production Build
-
-```bash
-npm test
-npm run build
-```
-
-# SignalDesk AI — Backend Platform
-
-Autonomous Indian stock research, claim verification, multi-agent debate, deterministic forecasting, and educational paper-trading intelligence backend.
+Autonomous Indian stock research, anti-manipulation claim verification, multi-agent debate, deterministic forecasting, and educational paper-trading intelligence platform (`FastAPI` + `React` / `TypeScript`).
 
 > **Educational & Paper-Trading Guardrail:** SignalDesk AI is strictly an educational research and paper-trading simulation platform. It does not execute real-money trades, connect to live brokerage execution accounts, or provide personalized SEBI-registered investment advice.
 
@@ -35,7 +8,7 @@ Autonomous Indian stock research, claim verification, multi-agent debate, determ
 
 ## 1. Challenge Vertical Selected
 
-**Autonomous Financial Research, Anti-Manipulation Claim Verification & Paper-Trading Intelligence for Indian Equities (NSE/BSE).**
+**PromptWaves — Problem Statement: Signal in the Noise** (*"Build an autonomous AI research desk that is right, sourced and hard to fool"* — Autonomous Financial Research, Anti-Manipulation Claim Verification & Educational Paper-Trading Intelligence for Indian Equities NSE/BSE).
 
 Satisfies the eight core platform requirements:
 1. Researches companies across verified Indian equity disclosures and market data.
@@ -96,12 +69,12 @@ First-time retail investors in India face three compounding challenges:
 
 ## 6. Technologies
 
-- **Language & Runtime**: Python 3.13, `uv`
-- **Web Framework & Validation**: FastAPI, Pydantic v2, `pydantic-settings`, Uvicorn
+- **Frontend**: React 18, TypeScript, Vite, CSS (`#000000` dark financial terminal UI, responsive SVG charts, WCAG AA contrast)
+- **Backend & Validation**: Python 3.13+, `uv`, FastAPI, Pydantic v2, `pydantic-settings`, Uvicorn
 - **Database & Migrations**: SQLite (WAL mode, `PRAGMA foreign_keys=ON`, online backup/restore), SQLAlchemy 2.x, Alembic
 - **API Contract**: OpenAPI 3.1 (`docs/api/openapi.yaml`)
-- **Security**: `scrypt` password hashing, HMAC-SHA256 JWT with token revocation (`jti`), SSRF DNS/IP guardrails, multi-layer prompt-injection isolation, sliding-window rate limiting, log credential redaction
-- **Testing & Quality**: `pytest`, `httpx`, `ruff`
+- **Security**: `scrypt` password hashing, HMAC-SHA256 JWT with token revocation (`jti`), SSRF DNS/IP/obfuscated-IP guardrails, multi-layer Unicode NFKC prompt-injection isolation, sliding-window rate limiting, SHA-256 tamper-evident audit chain, log credential redaction
+- **Testing & Quality**: `pytest`, `httpx`, `ruff`, `vitest`, `@testing-library/react`, `tsc`
 
 ---
 
@@ -124,7 +97,7 @@ First-time retail investors in India face three compounding challenges:
 ## 9. AI Coding Assistants Used
 
 In accordance with project compliance disclosure requirements:
-- **Antigravity (Google DeepMind) — Gemini 4 Hydrogen (High)**: Used for backend architecture design, implementation of FastAPI endpoints, SQLAlchemy/Alembic models, security/verification services, deterministic financial engines, OpenAPI specification, and automated pytest suite.
+- **Antigravity (Google DeepMind) & OpenAI Codex**: Used for architecture design, FastAPI backend endpoints, SQLAlchemy/Alembic models, security/verification hardening, deterministic financial engines, React + TypeScript frontend dashboard, OpenAPI contract alignment, and automated backend/frontend test suites.
 
 ---
 
@@ -137,25 +110,33 @@ In accordance with project compliance disclosure requirements:
 
 ---
 
+## Dashboard Sections
+
+1. **Find Best Opportunity** — One-click baseline stock scanner with scan coverage, exclusion reasons, data freshness, top return candidate, risk-adjusted alternative, and `NO_RELIABLE_OPPORTUNITY` handling.
+2. **Buy / Sell Signals** — Backend-driven signal lifecycle (`NO_SIGNAL`, `WATCH`, `BUY_CONDITION_MET`, `HOLD`, `EXIT_CONDITION_MET`, `CLOSED`, `EXPIRED`, `RECHECK_REQUIRED`, `WAIT`), entry/exit/position sizing, INR price & uncertainty chart, and manual paper trading.
+3. **Research & Evidence** — 3-axis claim verification (`factual_status`, `fake_dispute_status`, `security_status`), live judge feed item submission + instant re-run, two-stage confirmed-fake workflow, 4-agent debate (`BULL`, `BEAR`, `RISK`, `JUDGE`), Baseline vs. Scenario isolation + Market Shocks, reliability guard, and SHA-256 audit log.
+
 ## Local Development Quickstart
 
 ```bash
-# 1. Create virtualenv and install dependencies
+# 1. Backend setup (Python / uv)
 uv venv
 uv pip install -e ".[dev]"
-
-# 2. Configure environment (never commit .env)
-cp .env.example .env
-
-# 3. Run database migrations
+cp .env.example .env            # Configure env (never commit .env)
 .venv/bin/alembic upgrade head
-
-# 4. Start backend API server
 PYTHONPATH=backend .venv/bin/uvicorn app.main:app --reload --port 8000
 
-# 5. Run tests & linter
-.venv/bin/pytest -v
+# 2. Frontend setup (in a second terminal)
+cd frontend
+cp .env.example .env
+npm install
+npm run dev                     # http://localhost:5173 (proxies /api -> 127.0.0.1:8000)
+
+# 3. Run full test & lint suite
+.venv/bin/pytest backend/tests -v
 .venv/bin/ruff check backend
+npm --prefix frontend test
+npm --prefix frontend run build
 ```
 
 - Canonical OpenAPI contract for frontend coordination: [`docs/api/openapi.yaml`](docs/api/openapi.yaml)

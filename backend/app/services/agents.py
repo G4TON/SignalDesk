@@ -63,12 +63,13 @@ def filter_claims_for_scope(
     *,
     instrument_id: str,
     run_scope: RunScope,
+    user_id: str | None = None,
     included_claim_ids: list[str] | None = None,
 ) -> list[Claim]:
-    """Enforce strict baseline vs scenario claim isolation.
+    """Enforce strict baseline vs scenario and cross-user claim isolation.
 
     BASELINE accepts ONLY independently VERIFIED, CLEAN, non-disputed system claims.
-    SCENARIO starts from verified baseline claims plus explicitly selected user/hypothetical claims.
+    SCENARIO starts from shared verified baseline claims plus the owner's verified or selected claims.
     """
     all_claims = list(db.scalars(select(Claim).where(Claim.instrument_id == instrument_id)).all())
     safe_claims: list[Claim] = []
@@ -85,11 +86,14 @@ def filter_claims_for_scope(
             and claim.fake_dispute_status == FakeDisputeStatus.NONE.value
             and claim.security_status == SecurityStatus.CLEAN.value
         )
+        is_owned_or_shared = claim.user_id is None or (user_id is not None and claim.user_id == user_id)
         if run_scope == RunScope.BASELINE:
             if is_verified_baseline and claim.user_id is None:
                 safe_claims.append(claim)
         else:
-            if is_verified_baseline or claim.claim_id in included_set:
+            if (is_verified_baseline and claim.user_id is None) or (
+                is_owned_or_shared and (is_verified_baseline or claim.claim_id in included_set)
+            ):
                 safe_claims.append(claim)
     return safe_claims
 
@@ -329,6 +333,7 @@ def _maybe_synthesize_llm_debate(
             *syn.bull_key_points,
             *syn.bear_key_points,
             *syn.risk_key_points,
+            *syn.risk_flags,
             *syn.judge_key_points,
         ]
         if not all(_is_safe_generated_text(t) for t in texts_to_check):

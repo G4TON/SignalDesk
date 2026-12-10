@@ -9,7 +9,7 @@ from app.api.serializers import serialize_forecast, serialize_signal
 from app.db.models import ForecastRun, MarketSnapshot, ScenarioRun, SignalRecord, User
 from app.db.session import get_db
 from app.schemas.api import ForecastOut, ForecastRerunRequest, SignalOut, SignalTransitionRequest
-from app.schemas.enums import RunScope
+from app.schemas.enums import RunScope, ScenarioStatus
 from app.services.forecast import generate_deterministic_forecast
 from app.services.market_data import (
     capture_market_snapshot,
@@ -146,6 +146,17 @@ def rerun_analysis(
         scen = db.get(ScenarioRun, body.scenario_id)
         if not scen or scen.user_id != user.user_id:
             raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Scenario not found.")
+        if scen.status != ScenarioStatus.ACTIVE.value:
+            raise HTTPException(
+                status_code=status.HTTP_400_BAD_REQUEST,
+                detail="Cannot rerun forecast on an invalidated scenario.",
+            )
+        base_fct = db.get(ForecastRun, scen.baseline_forecast_id)
+        if base_fct and base_fct.instrument_id != inst.instrument_id:
+            raise HTTPException(
+                status_code=status.HTTP_400_BAD_REQUEST,
+                detail="Scenario baseline forecast belongs to a different instrument.",
+            )
         snap = db.get(MarketSnapshot, scen.baseline_snapshot_id)
         if not snap:
             raise HTTPException(

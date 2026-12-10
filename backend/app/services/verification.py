@@ -220,7 +220,7 @@ def _evaluate_claim_from_evidences(
         conf = min(0.96, base_conf + 0.12 * (n_indep - 1))
         factual = (
             FactualStatus.VERIFIED
-            if (has_permitted_exchange or n_indep >= 2)
+            if has_permitted_exchange
             else FactualStatus.UNVERIFIED
         )
         return (

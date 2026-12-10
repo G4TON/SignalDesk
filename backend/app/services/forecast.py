@@ -86,6 +86,7 @@ def generate_deterministic_forecast(
         db,
         instrument_id=instrument.instrument_id,
         run_scope=run_scope,
+        user_id=user_id,
         included_claim_ids=included_claim_ids,
     )
     messages, agent_metrics = run_multi_agent_research(
