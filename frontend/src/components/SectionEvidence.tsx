@@ -14,6 +14,7 @@ import type {
   UserPublic,
 } from "../types/api";
 import { EmptyStatePanel, ErrorBanner, LoadingPanel } from "./EmptyErrorState";
+import type { AppLanguage } from "../utils/beginnerGuide";
 import { TwoStageConfirmModal } from "./TwoStageConfirmModal";
 import { AuditReliabilityPanel } from "./evidence/AuditReliabilityPanel";
 import { ClaimCard } from "./evidence/ClaimCard";
@@ -29,6 +30,7 @@ interface SectionEvidenceProps {
   onOpenAuth: () => void;
   reliability: ModelReliabilityResponse | null;
   onRefreshReliability: () => void;
+  language?: AppLanguage;
 }
 
 type EvidenceTab = "CLAIMS" | "DEBATE" | "SCENARIOS" | "AUDIT";
@@ -45,6 +47,7 @@ export function SectionEvidence({
   onOpenAuth,
   reliability,
   onRefreshReliability,
+  language = "en",
 }: SectionEvidenceProps) {
   const [subTab, setSubTab] = useState<EvidenceTab>("CLAIMS");
   const [overview, setOverview] = useState<EvidenceOverviewResponse | null>(null);
@@ -332,6 +335,7 @@ export function SectionEvidence({
             baselineForecast={baselineForecast}
             loading={debateLoading}
             onRefreshDebate={() => void handleGenerateDebate()}
+            language={language}
           />
         </div>
       ) : null}

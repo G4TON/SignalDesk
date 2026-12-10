@@ -1,15 +1,18 @@
 import { Bot } from "lucide-react";
 import type { ForecastOut } from "../../types/api";
+import { buildDebateVoiceBrief, type AppLanguage } from "../../utils/beginnerGuide";
 import { formatSignedPct } from "../../utils/format";
 import { sanitizeDisplayText } from "../../utils/security";
 import { EmptyStatePanel } from "../EmptyErrorState";
 import { RunScopeBadge } from "../StatusBadges";
+import { VoiceBriefingButton } from "../VoiceBriefingButton";
 
 interface DebatePanelProps {
   instrumentId: string;
   baselineForecast: ForecastOut | null;
   loading: boolean;
   onRefreshDebate: () => void;
+  language?: AppLanguage;
 }
 
 /**
@@ -20,6 +23,7 @@ export function DebatePanel({
   baselineForecast,
   loading,
   onRefreshDebate,
+  language = "en",
 }: DebatePanelProps) {
   return (
     <div className="panel stack-md">
@@ -28,14 +32,22 @@ export function DebatePanel({
           <Bot size={18} aria-hidden="true" />
           <h3 className="card-title">4-Agent Research Debate ({instrumentId})</h3>
         </div>
-        <button
-          type="button"
-          className="btn btn-sm btn-primary"
-          disabled={loading || !instrumentId}
-          onClick={onRefreshDebate}
-        >
-          {loading ? "Running..." : "Run / Refresh Debate"}
-        </button>
+        <div className="row-wrap">
+          {baselineForecast ? (
+            <VoiceBriefingButton
+              text={buildDebateVoiceBrief(instrumentId, baselineForecast, language)}
+              language={language}
+            />
+          ) : null}
+          <button
+            type="button"
+            className="btn btn-sm btn-primary"
+            disabled={loading || !instrumentId}
+            onClick={onRefreshDebate}
+          >
+            {loading ? "Running..." : "Run / Refresh Debate"}
+          </button>
+        </div>
       </div>
 
       {!baselineForecast ? (

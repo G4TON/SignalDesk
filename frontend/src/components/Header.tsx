@@ -9,6 +9,7 @@ import {
   UserCheck,
 } from "lucide-react";
 import type { HealthResponse, ModelReliabilityResponse, UserPublic } from "../types/api";
+import { NAV_LABELS, type AppLanguage } from "../utils/beginnerGuide";
 
 export type ActiveSection = "SCANNER" | "SIGNALS" | "EVIDENCE";
 
@@ -21,10 +22,12 @@ interface HeaderProps {
   health: HealthResponse | null;
   reliability: ModelReliabilityResponse | null;
   healthError: string | null;
+  language?: AppLanguage;
+  onChangeLanguage?: (lang: AppLanguage) => void;
 }
 
 /**
- * Sticky institutional header with backend health, drift guard status, auth, and 3-section navigation.
+ * Sticky institutional header with drift guard status, language toggle, auth, and 3-section navigation.
  */
 export function Header({
   activeSection,
@@ -35,8 +38,11 @@ export function Header({
   health,
   reliability,
   healthError,
+  language = "en",
+  onChangeLanguage,
 }: HeaderProps) {
   const signalsSuspended = Boolean(health?.signals_suspended || reliability?.signals_suspended);
+  const navCopy = NAV_LABELS[language];
 
   return (
     <header className="top-header">
@@ -64,6 +70,27 @@ export function Header({
               <ShieldAlert size={12} aria-hidden="true" />
               Signals Suspended (Drift Guard)
             </span>
+          ) : null}
+
+          {onChangeLanguage ? (
+            <div className="lang-switch" role="group" aria-label="Language">
+              <button
+                type="button"
+                className={`lang-btn ${language === "en" ? "active" : ""}`}
+                aria-pressed={language === "en"}
+                onClick={() => onChangeLanguage("en")}
+              >
+                EN
+              </button>
+              <button
+                type="button"
+                className={`lang-btn ${language === "hi" ? "active" : ""}`}
+                aria-pressed={language === "hi"}
+                onClick={() => onChangeLanguage("hi")}
+              >
+                हिं
+              </button>
+            </div>
           ) : null}
 
           {user ? (
@@ -97,7 +124,7 @@ export function Header({
           onClick={() => onSelectSection("SCANNER")}
         >
           <Radar size={15} aria-hidden="true" />
-          <span>Find Best Opportunity</span>
+          <span>{navCopy.scanner}</span>
         </button>
 
         <button
@@ -110,7 +137,7 @@ export function Header({
           onClick={() => onSelectSection("SIGNALS")}
         >
           <BarChart3 size={15} aria-hidden="true" />
-          <span>Buy / Sell Signals</span>
+          <span>{navCopy.signals}</span>
         </button>
 
         <button
@@ -123,7 +150,7 @@ export function Header({
           onClick={() => onSelectSection("EVIDENCE")}
         >
           <FileSearch size={15} aria-hidden="true" />
-          <span>Research &amp; Evidence</span>
+          <span>{navCopy.evidence}</span>
         </button>
       </nav>
     </header>

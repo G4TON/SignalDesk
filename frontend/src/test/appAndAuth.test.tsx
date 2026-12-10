@@ -4,6 +4,7 @@ import { describe, expect, it, vi } from "vitest";
 import App from "../App";
 import { ApiError } from "../api/client";
 import { api } from "../api/endpoints";
+import { VoiceBriefingButton } from "../components/VoiceBriefingButton";
 
 describe("App Navigation, AuthModal & Accessibility", () => {
   it("renders skip link, drift guard banner, switches tabs, and supports Escape on AuthModal", async () => {
@@ -78,6 +79,43 @@ describe("App Navigation, AuthModal & Accessibility", () => {
     await waitFor(() => {
       expect(screen.getByRole("heading", { name: /Research & Evidence/i })).toBeInTheDocument();
     });
+
+    // Switch language to Hindi and verify accessible localized tabs & footer
+    await user.click(screen.getByRole("button", { name: "हिं" }));
+    expect(screen.getByRole("tab", { name: /खरीद \/ बिक्री संकेत/i })).toBeInTheDocument();
+    expect(screen.getByRole("tab", { name: /सर्वश्रेष्ठ अवसर खोजें/i })).toBeInTheDocument();
+  });
+
+  it("toggles VoiceBriefingButton speech synthesis cleanly and cancels on stop", async () => {
+    const user = userEvent.setup();
+    const speakMock = vi.fn();
+    const cancelMock = vi.fn();
+    class FakeUtterance {
+      text: string;
+      lang = "";
+      rate = 1;
+      onend: (() => void) | null = null;
+      onerror: (() => void) | null = null;
+      constructor(t: string) {
+        this.text = t;
+      }
+    }
+    vi.stubGlobal("SpeechSynthesisUtterance", FakeUtterance);
+    Object.defineProperty(window, "speechSynthesis", {
+      value: { speak: speakMock, cancel: cancelMock },
+      configurable: true,
+    });
+
+    render(<VoiceBriefingButton text="Infosys net return estimate is 2.4 percent." language="en" />);
+    const btn = screen.getByRole("button", { name: /Listen/i });
+    await user.click(btn);
+    expect(speakMock).toHaveBeenCalledTimes(1);
+    expect(screen.getByRole("button", { name: /Stop/i })).toHaveAttribute("aria-pressed", "true");
+
+    await user.click(screen.getByRole("button", { name: /Stop/i }));
+    expect(cancelMock).toHaveBeenCalled();
+    expect(screen.getByRole("button", { name: /Listen/i })).toHaveAttribute("aria-pressed", "false");
+    vi.unstubAllGlobals();
   });
 
   it("shows readable error banner when backend is offline", async () => {

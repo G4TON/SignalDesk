@@ -12,9 +12,14 @@ import type {
   ReturnDefinition,
   RunScope,
   SignalOut,
-  SignalState,
   UserPublic,
 } from "../types/api";
+import {
+  BEGINNER_GLOSSARY,
+  buildSignalVoiceBrief,
+  PLAIN_STATE_HINTS,
+  type AppLanguage,
+} from "../utils/beginnerGuide";
 import {
   formatFreshness,
   formatInr,
@@ -28,6 +33,7 @@ import { sanitizeDisplayText } from "../utils/security";
 import { EmptyStatePanel, ErrorBanner, LoadingPanel } from "./EmptyErrorState";
 import { PriceForecastChart } from "./PriceForecastChart";
 import { RunScopeBadge, SignalStateBadge } from "./StatusBadges";
+import { VoiceBriefingButton } from "./VoiceBriefingButton";
 import { PaperTradingPanel } from "./signals/PaperTradingPanel";
 import { SignalRulesAccordion } from "./signals/SignalRulesAccordion";
 
@@ -39,19 +45,8 @@ interface SectionSignalsProps {
   user: UserPublic | null;
   onOpenAuth: () => void;
   reliability: ModelReliabilityResponse | null;
+  language?: AppLanguage;
 }
-
-const PLAIN_STATE_HINT: Record<SignalState, string> = {
-  BUY_CONDITION_MET: "Entry conditions met — review before simulating a paper buy.",
-  HOLD: "Hold simulated position until target or stop threshold.",
-  WATCH: "Positive setup — waiting for stronger confirmation.",
-  EXIT_CONDITION_MET: "Exit trigger reached — consider closing paper position.",
-  WAIT: "Paused due to market halt, circuit, or model reliability guard.",
-  RECHECK_REQUIRED: "Price or evidence shifted — re-run analysis to verify.",
-  EXPIRED: "Forecast window ended — run a fresh analysis.",
-  CLOSED: "Position cycle closed.",
-  NO_SIGNAL: "No actionable setup right now.",
-};
 
 /**
  * Section B — Backend-driven BUY/SELL signals, INR price projections,
@@ -65,6 +60,7 @@ export function SectionSignals({
   user,
   onOpenAuth,
   reliability,
+  language = "en",
 }: SectionSignalsProps) {
   const [scopeFilter, setScopeFilter] = useState<"ALL" | RunScope>("ALL");
   const [instrumentFilter, setInstrumentFilter] = useState<string>("ALL");
@@ -467,7 +463,7 @@ export function SectionSignals({
                       <RunScopeBadge scope={selectedSignal.run_scope} />
                     </div>
                     <div className="small muted" style={{ marginTop: 4 }}>
-                      {PLAIN_STATE_HINT[selectedSignal.state]}{" "}
+                      {PLAIN_STATE_HINTS[language][selectedSignal.state]}{" "}
                       <span className="mono">
                         ({selectedSignal.instrument_id} ·{" "}
                         {marketData?.exchange ?? selectedInstrument?.exchange ?? "NSE"} · ISIN{" "}
@@ -475,13 +471,24 @@ export function SectionSignals({
                       </span>
                     </div>
                   </div>
-                  <button
-                    type="button"
-                    className="btn btn-sm"
-                    onClick={() => onInspectEvidence(selectedSignal.instrument_id)}
-                  >
-                    See Evidence <ArrowRight size={13} aria-hidden="true" />
-                  </button>
+                  <div className="row-wrap">
+                    <VoiceBriefingButton
+                      text={buildSignalVoiceBrief(
+                        selectedSignal,
+                        selectedInstrument?.company_name,
+                        forecast,
+                        language,
+                      )}
+                      language={language}
+                    />
+                    <button
+                      type="button"
+                      className="btn btn-sm"
+                      onClick={() => onInspectEvidence(selectedSignal.instrument_id)}
+                    >
+                      See Evidence <ArrowRight size={13} aria-hidden="true" />
+                    </button>
+                  </div>
                 </div>
 
                 {marketData?.is_cached_fallback ? (
@@ -613,6 +620,21 @@ export function SectionSignals({
                       );
                     }}
                   />
+
+                  <details className="accordion">
+                    <summary>
+                      <span>{BEGINNER_GLOSSARY[language].heading}</span>
+                      <span className="small muted">{BEGINNER_GLOSSARY[language].expandLabel}</span>
+                    </summary>
+                    <div className="accordion-body stack-sm small">
+                      {BEGINNER_GLOSSARY[language].items.map((item) => (
+                        <div key={item.term}>
+                          <strong>{item.term}:</strong>{" "}
+                          <span className="muted">{item.meaning}</span>
+                        </div>
+                      ))}
+                    </div>
+                  </details>
                 </div>
 
                 <PaperTradingPanel

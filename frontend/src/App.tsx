@@ -13,9 +13,11 @@ import type {
   ModelReliabilityResponse,
   UserPublic,
 } from "./types/api";
+import { NAV_LABELS, type AppLanguage } from "./utils/beginnerGuide";
 
 export function App() {
   const [activeSection, setActiveSection] = useState<ActiveSection>("SCANNER");
+  const [language, setLanguage] = useState<AppLanguage>("en");
   const [instruments, setInstruments] = useState<InstrumentOut[]>([]);
   const [selectedInstrumentId, setSelectedInstrumentId] = useState<string>("");
 
@@ -101,6 +103,8 @@ export function App() {
         health={health}
         reliability={reliability}
         healthError={bootstrapError}
+        language={language}
+        onChangeLanguage={setLanguage}
       />
 
       <main id="main-content" className="main-content" tabIndex={-1}>
@@ -118,6 +122,7 @@ export function App() {
               instruments={instruments}
               onInspectSignals={handleInspectSignals}
               onInspectEvidence={handleInspectEvidence}
+              language={language}
             />
           </div>
         ) : null}
@@ -132,6 +137,7 @@ export function App() {
               user={user}
               onOpenAuth={() => setShowAuthModal(true)}
               reliability={reliability}
+              language={language}
             />
           </div>
         ) : null}
@@ -148,6 +154,7 @@ export function App() {
               onRefreshReliability={() => {
                 void api.getReliability().then(setReliability).catch(() => {});
               }}
+              language={language}
             />
           </div>
         ) : null}
@@ -155,9 +162,7 @@ export function App() {
 
       <footer className="footer-bar">
         <div className="footer-inner">
-          <span>
-            Educational Stock Research &amp; Paper-Trading Simulator — Not SEBI investment advice.
-          </span>
+          <span>{NAV_LABELS[language].footer}</span>
         </div>
       </footer>
 

@@ -8,6 +8,7 @@ import type {
   ScanCoverageOut,
   ScanResultOut,
 } from "../types/api";
+import type { AppLanguage } from "../utils/beginnerGuide";
 import {
   formatInteger,
   formatSignedPct,
@@ -21,6 +22,7 @@ interface SectionScannerProps {
   instruments: InstrumentOut[];
   onInspectSignals: (instrumentId: string) => void;
   onInspectEvidence: (instrumentId: string) => void;
+  language?: AppLanguage;
 }
 
 /**
@@ -31,6 +33,7 @@ export function SectionScanner({
   instruments,
   onInspectSignals,
   onInspectEvidence,
+  language = "en",
 }: SectionScannerProps) {
   const [horizon, setHorizon] = useState<"7D" | "30D" | "90D">("30D");
   const [universeFilter, setUniverseFilter] = useState("ALL");
@@ -338,6 +341,7 @@ export function SectionScanner({
                 candidate={activeScan.winner}
                 forecast={winnerForecast}
                 isWinner={true}
+                language={language}
                 onInspectSignals={onInspectSignals}
                 onInspectEvidence={onInspectEvidence}
               />
@@ -353,6 +357,7 @@ export function SectionScanner({
                   candidate={activeScan.risk_adjusted_alternative}
                   forecast={altForecast}
                   isWinner={false}
+                  language={language}
                   onInspectSignals={onInspectSignals}
                   onInspectEvidence={onInspectEvidence}
                 />

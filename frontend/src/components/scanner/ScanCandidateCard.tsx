@@ -1,7 +1,9 @@
 import { ArrowRight, ShieldAlert, TrendingUp } from "lucide-react";
 import type { ForecastOut, ScanCandidateOut } from "../../types/api";
+import { buildScannerVoiceBrief, type AppLanguage } from "../../utils/beginnerGuide";
 import { formatPct, formatSignedPct } from "../../utils/format";
 import { sanitizeDisplayText } from "../../utils/security";
+import { VoiceBriefingButton } from "../VoiceBriefingButton";
 
 interface ScanCandidateCardProps {
   title: string;
@@ -9,13 +11,14 @@ interface ScanCandidateCardProps {
   candidate: ScanCandidateOut;
   forecast: ForecastOut | null;
   isWinner: boolean;
+  language?: AppLanguage;
   onInspectSignals: (instrumentId: string) => void;
   onInspectEvidence: (instrumentId: string) => void;
 }
 
 /**
  * Displays a single qualifying scan candidate (winner or risk-adjusted alternative)
- * with return, downside, uncertainty, evidence count, and risk flags.
+ * with return, downside, uncertainty, evidence count, risk flags, and voice summary.
  */
 export function ScanCandidateCard({
   title,
@@ -23,6 +26,7 @@ export function ScanCandidateCard({
   candidate,
   forecast,
   isWinner,
+  language = "en",
   onInspectSignals,
   onInspectEvidence,
 }: ScanCandidateCardProps) {
@@ -47,6 +51,10 @@ export function ScanCandidateCard({
           </div>
         </div>
         <div className="row-wrap">
+          <VoiceBriefingButton
+            text={buildScannerVoiceBrief(candidate, forecast, forecastHorizon, language)}
+            language={language}
+          />
           <button
             type="button"
             className="btn btn-sm btn-primary"
