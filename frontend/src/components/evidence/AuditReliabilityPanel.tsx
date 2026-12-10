@@ -2,6 +2,7 @@ import { useCallback, useEffect, useMemo, useState, type FormEvent } from "react
 import { CheckCircle2, RefreshCw, ShieldCheck } from "lucide-react";
 import { ApiError } from "../../api/client";
 import { api } from "../../api/endpoints";
+import { useLanguage } from "../../context/LanguageContext";
 import type {
   AuditHistoryResponse,
   ForecastOut,
@@ -28,6 +29,7 @@ export function AuditReliabilityPanel({
   reliability,
   onRefreshReliability,
 }: AuditReliabilityPanelProps) {
+  const { t } = useLanguage();
   const [auditHistory, setAuditHistory] = useState<AuditHistoryResponse | null>(null);
   const [auditLoading, setAuditLoading] = useState(true);
   const [auditError, setAuditError] = useState<string | null>(null);
@@ -44,11 +46,11 @@ export function AuditReliabilityPanel({
       const res = await api.getAuditHistory(60);
       setAuditHistory(res);
     } catch (err) {
-      setAuditError(err instanceof ApiError ? err.message : "Failed to load audit trail.");
+      setAuditError(err instanceof ApiError ? err.message : t.audit.auditLoadErr);
     } finally {
       setAuditLoading(false);
     }
-  }, []);
+  }, [t.audit.auditLoadErr]);
 
   useEffect(() => {
     void loadAudit();
@@ -66,7 +68,7 @@ export function AuditReliabilityPanel({
         realized_at: evalRealizedAt || new Date().toISOString(),
       });
       setEvalFeedback(
-        `Evaluated ${res.evaluated_forecasts} outcome(s) · Drift ${res.drift_score.toFixed(3)} · Signals suspended: ${res.signals_suspended ? "YES" : "NO"}`,
+        `${t.audit.evaluated}: ${res.evaluated_forecasts} · ${t.audit.driftScore}: ${res.drift_score.toFixed(3)} · Signals suspended: ${res.signals_suspended ? "YES" : "NO"}`,
       );
       onRefreshReliability();
       await loadAudit();
@@ -92,17 +94,17 @@ export function AuditReliabilityPanel({
       <div className="panel stack-md">
         <div className="split-row">
           <div className="row-wrap">
-            <h3 className="card-title">Model Reliability &amp; Calibration</h3>
+            <h3 className="card-title">{t.audit.heading}</h3>
             {reliability ? (
               <span
                 className={`badge ${reliability.is_calibrated ? "badge-positive" : "badge-warning"}`}
               >
                 {reliability.is_calibrated ? (
                   <>
-                    <CheckCircle2 size={12} aria-hidden="true" /> Calibrated
+                    <CheckCircle2 size={12} aria-hidden="true" /> {t.audit.calibrated}
                   </>
                 ) : (
-                  "Uncalibrated"
+                  t.audit.uncalibrated
                 )}
               </span>
             ) : null}
@@ -112,23 +114,23 @@ export function AuditReliabilityPanel({
         {reliability ? (
           <div className="metrics-grid">
             <div className="metric-tile">
-              <div className="metric-label">Evaluated</div>
+              <div className="metric-label">{t.audit.evaluated}</div>
               <div className="metric-value mono">{reliability.evaluated_forecasts}</div>
             </div>
             <div className="metric-tile">
-              <div className="metric-label">Directional Acc.</div>
+              <div className="metric-label">{t.audit.dirAcc}</div>
               <div className="metric-value mono">
                 {formatPct(reliability.directional_accuracy, 1)}
               </div>
             </div>
             <div className="metric-tile">
-              <div className="metric-label">Coverage Rate</div>
+              <div className="metric-label">{t.audit.covRate}</div>
               <div className="metric-value mono">
                 {formatPct(reliability.interval_coverage_rate, 1)}
               </div>
             </div>
             <div className="metric-tile">
-              <div className="metric-label">Drift Score</div>
+              <div className="metric-label">{t.audit.driftScore}</div>
               <div className="metric-value mono">{reliability.drift_score.toFixed(3)}</div>
             </div>
           </div>
@@ -137,7 +139,7 @@ export function AuditReliabilityPanel({
         {user && baselineForecast ? (
           <form className="inline-form" onSubmit={handleEvaluateOutcome}>
             <div className="field">
-              <label htmlFor="eval-price">Realized Price (₹)</label>
+              <label htmlFor="eval-price">{t.audit.realizedPrice}</label>
               <input
                 id="eval-price"
                 className="input mono"
@@ -150,7 +152,7 @@ export function AuditReliabilityPanel({
               />
             </div>
             <div className="field">
-              <label htmlFor="eval-bench">Benchmark Return</label>
+              <label htmlFor="eval-bench">{t.audit.benchReturn}</label>
               <input
                 id="eval-bench"
                 className="input mono"
@@ -162,7 +164,7 @@ export function AuditReliabilityPanel({
               />
             </div>
             <div className="field">
-              <label htmlFor="eval-time">Realized At (Optional)</label>
+              <label htmlFor="eval-time">{t.audit.realizedAt}</label>
               <input
                 id="eval-time"
                 className="input mono"
@@ -172,7 +174,7 @@ export function AuditReliabilityPanel({
               />
             </div>
             <button type="submit" className="btn btn-sm">
-              Record Outcome
+              {t.audit.recordOutcomeBtn}
             </button>
           </form>
         ) : null}
@@ -182,45 +184,45 @@ export function AuditReliabilityPanel({
       <div className="panel stack-md">
         <div className="split-row">
           <div className="row-wrap">
-            <h3 className="card-title">Confirmation History &amp; Audit Trail</h3>
+            <h3 className="card-title">{t.audit.trailHeading}</h3>
             {auditHistory ? (
               auditHistory.chain_valid ? (
                 <span className="badge badge-positive">
                   <ShieldCheck size={12} aria-hidden="true" />
-                  SHA-256 Chain Valid
+                  {t.audit.chainValid}
                 </span>
               ) : (
-                <span className="badge badge-negative">CHAIN TAMPERED</span>
+                <span className="badge badge-negative">{t.audit.chainTampered}</span>
               )
             ) : null}
           </div>
           <button type="button" className="btn btn-sm" onClick={() => void loadAudit()}>
             <RefreshCw size={12} aria-hidden="true" />
-            Refresh
+            {t.common.refresh}
           </button>
         </div>
 
         {auditError ? (
-          <ErrorBanner title="Audit Load Error" message={auditError} onRetry={loadAudit} />
+          <ErrorBanner title={t.audit.auditLoadErr} message={auditError} onRetry={loadAudit} />
         ) : auditLoading && !auditHistory ? (
-          <LoadingPanel label="Loading audit ledger..." />
+          <LoadingPanel label={t.audit.loadingAudit} />
         ) : (
           <>
             <div className="stack-sm">
               <strong className="small">
-                User Confirmations ({confirmationAuditEntries.length})
+                {t.audit.userConfsHeading} ({confirmationAuditEntries.length})
               </strong>
               {confirmationAuditEntries.length === 0 ? (
-                <div className="small muted">No confirmation actions recorded yet.</div>
+                <div className="small muted">{t.audit.noConfsYet}</div>
               ) : (
                 <div className="table-wrap">
                   <table>
                     <thead>
                       <tr>
-                        <th>Seq</th>
-                        <th>Action</th>
-                        <th>Claim</th>
-                        <th>Time</th>
+                        <th>{t.audit.colSeq}</th>
+                        <th>{t.audit.colAction}</th>
+                        <th>{t.audit.colClaim}</th>
+                        <th>{t.audit.colTime}</th>
                       </tr>
                     </thead>
                     <tbody className="small mono">
@@ -241,20 +243,22 @@ export function AuditReliabilityPanel({
             {auditHistory && auditHistory.entries.length > 0 ? (
               <details className="accordion">
                 <summary>
-                  <span>Full Cryptographic Audit Ledger ({auditHistory.total_entries})</span>
-                  <span className="small muted">Expand</span>
+                  <span>
+                    {t.audit.fullLedger} ({auditHistory.total_entries})
+                  </span>
+                  <span className="small muted">{t.common.expand}</span>
                 </summary>
                 <div className="accordion-body">
                   <div className="table-wrap">
                     <table>
                       <thead>
                         <tr>
-                          <th>Seq</th>
-                          <th>Action</th>
-                          <th>Resource</th>
-                          <th>Scope</th>
-                          <th>Hash</th>
-                          <th>Time</th>
+                          <th>{t.audit.colSeq}</th>
+                          <th>{t.audit.colAction}</th>
+                          <th>{t.audit.colResource}</th>
+                          <th>{t.audit.colScope}</th>
+                          <th>{t.audit.colHash}</th>
+                          <th>{t.audit.colTime}</th>
                         </tr>
                       </thead>
                       <tbody className="small mono">

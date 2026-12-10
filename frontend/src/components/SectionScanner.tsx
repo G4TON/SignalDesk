@@ -2,13 +2,15 @@ import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { AlertTriangle, CheckCircle2, Clock, Loader2, Radar } from "lucide-react";
 import { ApiError } from "../api/client";
 import { api } from "../api/endpoints";
+import { useLanguage } from "../context/LanguageContext";
+import { useVoice } from "../context/VoiceContext";
 import type {
   ForecastOut,
   InstrumentOut,
   ScanCoverageOut,
   ScanResultOut,
 } from "../types/api";
-import type { AppLanguage } from "../utils/beginnerGuide";
+import { buildScannerVoiceBrief, type AppLanguage } from "../utils/beginnerGuide";
 import {
   formatInteger,
   formatSignedPct,
@@ -27,14 +29,18 @@ interface SectionScannerProps {
 
 /**
  * Section A — One-click baseline stock scanner with coverage transparency,
- * exclusion reasons, and honest NO_RELIABLE_OPPORTUNITY handling.
+ * exclusion reasons, honest NO_RELIABLE_OPPORTUNITY handling, and auto voice alerts.
  */
 export function SectionScanner({
   instruments,
   onInspectSignals,
   onInspectEvidence,
-  language = "en",
+  language: langProp,
 }: SectionScannerProps) {
+  const { language: ctxLang, t } = useLanguage();
+  const { autoVoiceEnabled, speak, announce } = useVoice();
+  const language = langProp ?? ctxLang;
+
   const [horizon, setHorizon] = useState<"7D" | "30D" | "90D">("30D");
   const [universeFilter, setUniverseFilter] = useState("ALL");
   const [scanning, setScanning] = useState(false);
@@ -65,9 +71,8 @@ export function SectionScanner({
   }, [instruments]);
 
   const loadScanDetails = useCallback(async (scan: ScanResultOut) => {
-    if (!mountedRef.current) return;
+    if (!mountedRef.current) return null;
     setActiveScan(scan);
-    // Avoid redundant coverage fetch when ScanResultOut already embeds coverage
     if (scan.coverage) {
       setCoverageDetail(scan.coverage);
     } else {
@@ -86,11 +91,12 @@ export function SectionScanner({
       winnerFctId ? api.getForecast(winnerFctId).catch(() => null) : Promise.resolve(null),
       altFctId ? api.getForecast(altFctId).catch(() => null) : Promise.resolve(null),
     ]);
-    if (!mountedRef.current) return;
+    if (!mountedRef.current) return null;
     setWinnerForecast(wFct);
     setAltForecast(
       wFct && scan.risk_adjusted_alternative?.forecast_id === winnerFctId ? wFct : aFct,
     );
+    return wFct;
   }, []);
 
   const fetchRecentScans = useCallback(async () => {
@@ -113,12 +119,12 @@ export function SectionScanner({
       if (err instanceof ApiError) {
         setError({ message: err.message, code: err.code, requestId: err.requestId });
       } else {
-        setError({ message: "Failed to load scan history." });
+        setError({ message: t.scanner.errorTitle });
       }
     } finally {
       if (mountedRef.current) setLoadingHistory(false);
     }
-  }, [loadScanDetails]);
+  }, [loadScanDetails, t.scanner.errorTitle]);
 
   useEffect(() => {
     void fetchRecentScans();
@@ -136,9 +142,12 @@ export function SectionScanner({
           setActiveScan(updated);
           if (updated.status !== "PENDING" && updated.status !== "RUNNING") {
             void loadScanDetails(updated);
-            void api.listScans().then((l) => {
-              if (mountedRef.current) setScans(l);
-            }).catch(() => {});
+            void api
+              .listScans()
+              .then((l) => {
+                if (mountedRef.current) setScans(l);
+              })
+              .catch(() => {});
           }
         })
         .catch(() => {});
@@ -149,6 +158,11 @@ export function SectionScanner({
   async function handleRunScan() {
     setScanning(true);
     setError(null);
+    if (autoVoiceEnabled) {
+      speak(t.scanner.scanningBanner, { id: "scan-start", language });
+    } else {
+      announce(t.scanner.scanningBanner);
+    }
     const idempotencyKey =
       typeof crypto !== "undefined" && typeof crypto.randomUUID === "function"
         ? crypto.randomUUID()
@@ -159,16 +173,28 @@ export function SectionScanner({
         idempotencyKey,
       );
       if (!mountedRef.current) return;
-      await loadScanDetails(result);
+      const wFct = await loadScanDetails(result);
       const list = await api.listScans().catch(() => [result]);
       if (mountedRef.current) setScans(list);
+
+      if (result.outcome_status === "OPPORTUNITY_FOUND" && result.winner) {
+        const brief = buildScannerVoiceBrief(result.winner, wFct, result.forecast_horizon, language);
+        if (autoVoiceEnabled) speak(brief, { id: "scan-done", language });
+        else announce(brief);
+      } else if (result.outcome_status === "NO_RELIABLE_OPPORTUNITY") {
+        const msg = `${t.scanner.noOppDescPrefix} ${result.forecast_horizon}.`;
+        if (autoVoiceEnabled) speak(msg, { id: "scan-none", language });
+        else announce(msg);
+      }
     } catch (err) {
       if (!mountedRef.current) return;
+      const errMsg = err instanceof ApiError ? err.message : t.scanner.errorTitle;
       if (err instanceof ApiError) {
         setError({ message: err.message, code: err.code, requestId: err.requestId });
       } else {
-        setError({ message: "Stock scan could not be started." });
+        setError({ message: t.scanner.errorTitle });
       }
+      if (autoVoiceEnabled) speak(errMsg, { id: "scan-err", language, priority: "assertive" });
     } finally {
       if (mountedRef.current) setScanning(false);
     }
@@ -188,16 +214,16 @@ export function SectionScanner({
         <div className="split-row">
           <div>
             <h2 id="scanner-heading" className="section-title">
-              Find Best Opportunity
+              {t.scanner.title}
             </h2>
             <p className="small muted" style={{ margin: "4px 0 0" }}>
-              One-click scan across verified NSE/BSE stocks. Estimates only, never guaranteed.
+              {t.scanner.subtitle}
             </p>
           </div>
           {scans.length > 1 && activeScan ? (
             <div className="row-wrap small">
               <label htmlFor="scan-history-select" className="muted">
-                History:
+                {t.scanner.history}
               </label>
               <select
                 id="scan-history-select"
@@ -222,7 +248,7 @@ export function SectionScanner({
 
         <div className="inline-form">
           <div className="field" style={{ minWidth: 130 }}>
-            <label htmlFor="scan-horizon">Horizon</label>
+            <label htmlFor="scan-horizon">{t.scanner.horizon}</label>
             <select
               id="scan-horizon"
               className="select"
@@ -230,14 +256,14 @@ export function SectionScanner({
               onChange={(e) => setHorizon(e.target.value as "7D" | "30D" | "90D")}
               disabled={scanning}
             >
-              <option value="7D">7 Days (7D)</option>
-              <option value="30D">30 Days (30D)</option>
-              <option value="90D">90 Days (90D)</option>
+              <option value="7D">{t.scanner.horizon7}</option>
+              <option value="30D">{t.scanner.horizon30}</option>
+              <option value="90D">{t.scanner.horizon90}</option>
             </select>
           </div>
 
           <div className="field" style={{ minWidth: 210 }}>
-            <label htmlFor="scan-sector">Sector</label>
+            <label htmlFor="scan-sector">{t.scanner.sector}</label>
             <select
               id="scan-sector"
               className="select"
@@ -247,7 +273,7 @@ export function SectionScanner({
             >
               {sectors.map((sec) => (
                 <option key={sec} value={sec}>
-                  {sec === "ALL" ? "All Sectors" : sec}
+                  {sec === "ALL" ? t.scanner.allSectors : sec}
                 </option>
               ))}
             </select>
@@ -262,12 +288,12 @@ export function SectionScanner({
             {scanning ? (
               <>
                 <Loader2 size={17} aria-hidden="true" />
-                Scanning...
+                {t.scanner.scanningBtn}
               </>
             ) : (
               <>
                 <Radar size={17} aria-hidden="true" />
-                FIND BEST OPPORTUNITY
+                {t.scanner.ctaButton}
               </>
             )}
           </button>
@@ -276,17 +302,14 @@ export function SectionScanner({
         {scanning ? (
           <div className="banner banner-info small" role="status" aria-live="polite">
             <Loader2 size={15} aria-hidden="true" />
-            <span>
-              Checking liquidity, market halts, verified news, and forecasts across eligible
-              stocks...
-            </span>
+            <span>{t.scanner.scanningBanner}</span>
           </div>
         ) : null}
       </div>
 
       {error ? (
         <ErrorBanner
-          title="Scan Request Failed"
+          title={t.scanner.errorTitle}
           message={error.message}
           code={error.code}
           requestId={error.requestId}
@@ -295,22 +318,19 @@ export function SectionScanner({
       ) : null}
 
       {loadingHistory && !activeScan ? (
-        <LoadingPanel label="Loading latest scan..." />
+        <LoadingPanel label={t.scanner.loadingHistory} />
       ) : !activeScan ? (
-        <EmptyStatePanel
-          title="Ready to scan"
-          description="Click FIND BEST OPPORTUNITY to rank eligible NSE stocks."
-        />
+        <EmptyStatePanel title={t.scanner.emptyTitle} description={t.scanner.emptyDesc} />
       ) : (
         <div className="stack-md">
           {isIncomplete ? (
             <div className="banner banner-warning" role="status">
               <AlertTriangle size={18} className="text-warning" aria-hidden="true" />
               <div>
-                <strong>Incomplete Scan ({activeScan.status})</strong>
-                <div className="small">
-                  Scan did not complete cleanly. Partial results are not shown as opportunities.
-                </div>
+                <strong>
+                  {t.scanner.incompleteTitle} ({activeScan.status})
+                </strong>
+                <div className="small">{t.scanner.incompleteDesc}</div>
               </div>
             </div>
           ) : null}
@@ -326,8 +346,7 @@ export function SectionScanner({
               <div>
                 <strong>NO_RELIABLE_OPPORTUNITY</strong>
                 <div className="small">
-                  No stock in the scanned universe met the verified evidence, liquidity, and minimum
-                  net-return thresholds for {activeScan.forecast_horizon}.
+                  {t.scanner.noOppDescPrefix} {activeScan.forecast_horizon}.
                 </div>
               </div>
             </div>
@@ -336,7 +355,7 @@ export function SectionScanner({
           {isCompleted && activeScan.outcome_status === "OPPORTUNITY_FOUND" && activeScan.winner ? (
             <div className="grid-2">
               <ScanCandidateCard
-                title="Highest Estimated Return"
+                title={t.scanner.winnerTitle}
                 forecastHorizon={activeScan.forecast_horizon}
                 candidate={activeScan.winner}
                 forecast={winnerForecast}
@@ -350,8 +369,8 @@ export function SectionScanner({
                   title={
                     activeScan.risk_adjusted_alternative.instrument_id ===
                     activeScan.winner.instrument_id
-                      ? "Best Risk-Adjusted (Same Pick)"
-                      : "Best Risk-Adjusted Alternative"
+                      ? t.scanner.samePickTitle
+                      : t.scanner.altTitle
                   }
                   forecastHorizon={activeScan.forecast_horizon}
                   candidate={activeScan.risk_adjusted_alternative}
@@ -363,8 +382,8 @@ export function SectionScanner({
                 />
               ) : (
                 <EmptyStatePanel
-                  title="Single Qualifying Pick"
-                  description="Only one stock passed all baseline risk and evidence filters."
+                  title={t.scanner.singlePickTitle}
+                  description={t.scanner.singlePickDesc}
                 />
               )}
             </div>
@@ -374,11 +393,11 @@ export function SectionScanner({
             <div className="panel stack-sm">
               <div className="split-row">
                 <div className="row-wrap">
-                  <strong className="small">Scan Coverage</strong>
+                  <strong className="small">{t.scanner.coverageHeading}</strong>
                   {isCompleted ? (
                     <span className="badge badge-positive">
                       <CheckCircle2 size={12} aria-hidden="true" />
-                      COMPLETED
+                      {t.scanner.completedBadge}
                     </span>
                   ) : (
                     <span className="badge badge-warning">
@@ -391,27 +410,28 @@ export function SectionScanner({
                   ) : null}
                 </div>
                 <span className="small mono muted">
-                  Updated {formatTimestampIst(activeScan.completed_at ?? activeScan.started_at)}
+                  {t.scanner.updatedLabel}{" "}
+                  {formatTimestampIst(activeScan.completed_at ?? activeScan.started_at)}
                 </span>
               </div>
 
               <div className="hero-strip">
                 <div className="metric-tile">
-                  <div className="metric-label">Eligible</div>
+                  <div className="metric-label">{t.scanner.eligible}</div>
                   <div className="metric-value mono">{formatInteger(coverage.total_eligible)}</div>
                 </div>
                 <div className="metric-tile">
-                  <div className="metric-label">Considered</div>
+                  <div className="metric-label">{t.scanner.considered}</div>
                   <div className="metric-value mono">{formatInteger(coverage.scanned_count)}</div>
                 </div>
                 <div className="metric-tile">
-                  <div className="metric-label">Analyzed</div>
+                  <div className="metric-label">{t.scanner.analyzed}</div>
                   <div className="metric-value mono text-positive">
                     {formatInteger(coverage.analyzed_count)}
                   </div>
                 </div>
                 <div className="metric-tile">
-                  <div className="metric-label">Excluded</div>
+                  <div className="metric-label">{t.scanner.excluded}</div>
                   <div className="metric-value mono text-warning">
                     {formatInteger(coverage.excluded_count)}
                   </div>
@@ -420,7 +440,7 @@ export function SectionScanner({
 
               {Object.keys(coverage.exclusion_reasons).length > 0 ? (
                 <div className="row-wrap small">
-                  <span className="muted">Excluded for:</span>
+                  <span className="muted">{t.scanner.excludedFor}</span>
                   {Object.entries(coverage.exclusion_reasons).map(([reason, count]) => (
                     <span key={reason} className="badge badge-warning mono">
                       {reason}: {count}
@@ -432,31 +452,32 @@ export function SectionScanner({
               <details className="accordion">
                 <summary>
                   <span>
-                    All Scanned Stocks &amp; Ranking Rules ({activeScan.candidates.length})
+                    {t.scanner.allStocksAccordion} ({activeScan.candidates.length})
                   </span>
-                  <span className="small muted">Expand details</span>
+                  <span className="small muted">{t.common.expandDetails}</span>
                 </summary>
                 <div className="accordion-body stack-md">
                   <div className="grid-2 small muted">
                     <div>
-                      <strong>Ranking Criteria:</strong>{" "}
+                      <strong>{t.scanner.rankingCriteria}</strong>{" "}
                       {sanitizeDisplayText(coverage.ranking_criteria)}
                     </div>
                     <div>
-                      <strong>Risk Summary:</strong> {sanitizeDisplayText(coverage.risk_summary)}
+                      <strong>{t.scanner.riskSummary}</strong>{" "}
+                      {sanitizeDisplayText(coverage.risk_summary)}
                     </div>
                   </div>
                   <div className="table-wrap">
                     <table>
                       <thead>
                         <tr>
-                          <th>Ticker</th>
-                          <th>Company</th>
-                          <th>Status</th>
-                          <th>Est. Net</th>
-                          <th>Downside</th>
-                          <th>Risk-Adj</th>
-                          <th>Data Time</th>
+                          <th>{t.scanner.colTicker}</th>
+                          <th>{t.scanner.colCompany}</th>
+                          <th>{t.scanner.colStatus}</th>
+                          <th>{t.scanner.colEstNet}</th>
+                          <th>{t.scanner.colDownside}</th>
+                          <th>{t.scanner.colRiskAdj}</th>
+                          <th>{t.scanner.colDataTime}</th>
                         </tr>
                       </thead>
                       <tbody>
@@ -471,29 +492,31 @@ export function SectionScanner({
                               <td>
                                 {cand.excluded ? (
                                   <span className="badge badge-warning">
-                                    {cand.exclusion_reason ?? "EXCLUDED"}
+                                    {cand.exclusion_reason ?? t.scanner.statusExcluded}
                                   </span>
                                 ) : (
-                                  <span className="badge badge-positive">ANALYZED</span>
+                                  <span className="badge badge-positive">
+                                    {t.scanner.statusAnalyzed}
+                                  </span>
                                 )}
                               </td>
                               <td className="mono">
                                 {cand.expected_net_return !== null
                                   ? formatSignedPct(cand.expected_net_return)
-                                  : "—"}
+                                  : t.common.noData}
                               </td>
                               <td className="mono text-negative">
                                 {cand.downside_estimate !== null
                                   ? formatSignedPct(cand.downside_estimate)
-                                  : "—"}
+                                  : t.common.noData}
                               </td>
                               <td className="mono">
                                 {cand.risk_adjusted_score !== null
                                   ? cand.risk_adjusted_score.toFixed(2)
-                                  : "—"}
+                                  : t.common.noData}
                               </td>
                               <td className="small mono muted">
-                                {ts ? formatTimestampIst(ts) : "—"}
+                                {ts ? formatTimestampIst(ts) : t.common.noData}
                               </td>
                             </tr>
                           );

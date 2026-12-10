@@ -2,6 +2,8 @@ import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { AlertTriangle, ArrowRight, RefreshCw, ShieldAlert } from "lucide-react";
 import { ApiError } from "../api/client";
 import { api } from "../api/endpoints";
+import { useLanguage } from "../context/LanguageContext";
+import { useVoice } from "../context/VoiceContext";
 import type {
   ForecastOut,
   InstrumentOut,
@@ -50,7 +52,7 @@ interface SectionSignalsProps {
 
 /**
  * Section B — Backend-driven BUY/SELL signals, INR price projections,
- * position sizing, and manual paper trading.
+ * position sizing, beginner term guide, voice briefings, and manual paper trading.
  */
 export function SectionSignals({
   instruments,
@@ -60,8 +62,12 @@ export function SectionSignals({
   user,
   onOpenAuth,
   reliability,
-  language = "en",
+  language: langProp,
 }: SectionSignalsProps) {
+  const { language: ctxLang, t } = useLanguage();
+  const { autoVoiceEnabled, speak } = useVoice();
+  const language = langProp ?? ctxLang;
+
   const [scopeFilter, setScopeFilter] = useState<"ALL" | RunScope>("ALL");
   const [instrumentFilter, setInstrumentFilter] = useState<string>("ALL");
 
@@ -84,6 +90,7 @@ export function SectionSignals({
   const [selectedPortfolioId, setSelectedPortfolioId] = useState<string>("");
   const [trades, setTrades] = useState<PaperTradeOut[]>([]);
   const signalsReqIdRef = useRef(0);
+  const tradesReqIdRef = useRef(0);
 
   const fetchSignals = useCallback(async () => {
     const reqId = ++signalsReqIdRef.current;
@@ -106,13 +113,11 @@ export function SectionSignals({
       });
     } catch (err) {
       if (reqId !== signalsReqIdRef.current) return;
-      setSignalsError(
-        err instanceof ApiError ? err.message : "Unable to fetch signals from backend.",
-      );
+      setSignalsError(err instanceof ApiError ? err.message : t.signals.unavailableTitle);
     } finally {
       if (reqId === signalsReqIdRef.current) setLoadingSignals(false);
     }
-  }, [scopeFilter, instrumentFilter, selectedInstrumentId]);
+  }, [scopeFilter, instrumentFilter, selectedInstrumentId, t.signals.unavailableTitle]);
 
   useEffect(() => {
     void fetchSignals();
@@ -128,7 +133,6 @@ export function SectionSignals({
     return instruments.find((i) => i.instrument_id === id) ?? null;
   }, [instruments, selectedSignal, selectedInstrumentId]);
 
-  // Fetch forecast and latest snapshot only when selected signal changes
   useEffect(() => {
     if (!selectedSignal) {
       setForecast(null);
@@ -151,11 +155,7 @@ export function SectionSignals({
       })
       .catch((err) => {
         if (cancelled) return;
-        setDetailError(
-          err instanceof ApiError
-            ? err.message
-            : "Failed to load forecast and market snapshot details.",
-        );
+        setDetailError(err instanceof ApiError ? err.message : t.signals.detailErrorTitle);
       })
       .finally(() => {
         if (!cancelled) setDetailLoading(false);
@@ -164,9 +164,8 @@ export function SectionSignals({
     return () => {
       cancelled = true;
     };
-  }, [selectedSignal?.signal_id, selectedSignal?.forecast_id, selectedSignal?.instrument_id]);
+  }, [selectedSignal?.signal_id, selectedSignal?.forecast_id, selectedSignal?.instrument_id, t.signals.detailErrorTitle]);
 
-  // Fetch user portfolios once on auth change (decoupled from signal row clicks)
   const loadPortfolios = useCallback(async () => {
     if (!user) {
       setPortfolios([]);
@@ -174,8 +173,10 @@ export function SectionSignals({
       setTrades([]);
       return;
     }
+    const reqId = ++tradesReqIdRef.current;
     try {
       const list = await api.listPortfolios();
+      if (reqId !== tradesReqIdRef.current) return;
       setPortfolios(list);
       const targetPid =
         selectedPortfolioId && list.some((p) => p.portfolio_id === selectedPortfolioId)
@@ -183,8 +184,8 @@ export function SectionSignals({
           : list[0]?.portfolio_id ?? "";
       setSelectedPortfolioId(targetPid);
       if (targetPid) {
-        const t = await api.listPortfolioTrades(targetPid);
-        setTrades(t);
+        const trList = await api.listPortfolioTrades(targetPid);
+        if (reqId === tradesReqIdRef.current) setTrades(trList);
       }
     } catch {
       // Keep UI usable
@@ -197,11 +198,12 @@ export function SectionSignals({
 
   async function handleSelectPortfolio(pid: string) {
     setSelectedPortfolioId(pid);
+    const reqId = ++tradesReqIdRef.current;
     try {
-      const t = await api.listPortfolioTrades(pid);
-      setTrades(t);
+      const trList = await api.listPortfolioTrades(pid);
+      if (reqId === tradesReqIdRef.current) setTrades(trList);
     } catch {
-      setTrades([]);
+      if (reqId === tradesReqIdRef.current) setTrades([]);
     }
   }
 
@@ -216,8 +218,18 @@ export function SectionSignals({
         return_definition: rerunDef,
       });
       await fetchSignals();
+      if (autoVoiceEnabled) {
+        speak(
+          language === "hi"
+            ? `${instId} का नया विश्लेषण पूरा हो गया है।`
+            : `Updated signal analysis ready for ${instId}.`,
+          { id: "sig-rerun", language },
+        );
+      }
     } catch (err) {
-      setRerunError(err instanceof ApiError ? err.message : "Failed to rerun analysis.");
+      const msg = err instanceof ApiError ? err.message : t.signals.rerunErrorTitle;
+      setRerunError(msg);
+      if (autoVoiceEnabled) speak(msg, { id: "sig-err", language, priority: "assertive" });
     } finally {
       setRerunning(false);
     }
@@ -240,11 +252,9 @@ export function SectionSignals({
         <div className="banner banner-warning" role="alert">
           <ShieldAlert size={18} className="text-warning" aria-hidden="true" />
           <div>
-            <strong>Signals Paused (Reliability Guard)</strong>
+            <strong>{t.signals.pausedTitle}</strong>
             <div className="small">
-              {sanitizeDisplayText(
-                reliability.suspension_reason ?? "Signals are held in WAIT.",
-              )}
+              {sanitizeDisplayText(reliability.suspension_reason ?? t.signals.pausedFallback)}
             </div>
           </div>
         </div>
@@ -254,35 +264,35 @@ export function SectionSignals({
         <div className="split-row">
           <div>
             <h2 id="signals-heading" className="section-title">
-              Buy / Sell Signals
+              {t.signals.title}
             </h2>
             <p className="small muted" style={{ margin: "2px 0 0" }}>
-              Clear entry, target, stop-loss, and paper-trade sizing. Never auto-buys.
+              {t.signals.subtitle}
             </p>
           </div>
           <button type="button" className="btn btn-sm" onClick={() => void fetchSignals()}>
             <RefreshCw size={13} aria-hidden="true" />
-            Refresh
+            {t.common.refresh}
           </button>
         </div>
 
         <div className="inline-form">
           <div className="field" style={{ minWidth: 160 }}>
-            <label htmlFor="sig-scope-filter">Scope</label>
+            <label htmlFor="sig-scope-filter">{t.signals.scope}</label>
             <select
               id="sig-scope-filter"
               className="select"
               value={scopeFilter}
               onChange={(e) => setScopeFilter(e.target.value as "ALL" | RunScope)}
             >
-              <option value="ALL">All Scopes</option>
-              <option value="BASELINE">BASELINE (Verified)</option>
-              <option value="SCENARIO">SCENARIO (What-If)</option>
+              <option value="ALL">{t.signals.allScopes}</option>
+              <option value="BASELINE">{t.signals.baselineVerified}</option>
+              <option value="SCENARIO">{t.signals.scenarioWhatIf}</option>
             </select>
           </div>
 
           <div className="field" style={{ minWidth: 210 }}>
-            <label htmlFor="sig-inst-filter">Stock</label>
+            <label htmlFor="sig-inst-filter">{t.signals.stock}</label>
             <select
               id="sig-inst-filter"
               className="select"
@@ -292,7 +302,7 @@ export function SectionSignals({
                 if (e.target.value !== "ALL") onSelectInstrument(e.target.value);
               }}
             >
-              <option value="ALL">All Stocks</option>
+              <option value="ALL">{t.signals.allStocks}</option>
               {instruments.map((inst) => (
                 <option key={inst.instrument_id} value={inst.instrument_id}>
                   {inst.ticker} — {inst.company_name}
@@ -302,7 +312,7 @@ export function SectionSignals({
           </div>
 
           <div className="field" style={{ minWidth: 110 }}>
-            <label htmlFor="rerun-horizon">Horizon</label>
+            <label htmlFor="rerun-horizon">{t.signals.horizon}</label>
             <select
               id="rerun-horizon"
               className="select"
@@ -316,7 +326,7 @@ export function SectionSignals({
           </div>
 
           <div className="field" style={{ minWidth: 145 }}>
-            <label htmlFor="rerun-def">Return Type</label>
+            <label htmlFor="rerun-def">{t.signals.returnType}</label>
             <select
               id="rerun-def"
               className="select"
@@ -335,25 +345,26 @@ export function SectionSignals({
             onClick={() => void handleRerunAnalysis()}
           >
             {rerunning
-              ? "Analyzing..."
-              : `Analyze ${selectedSignal?.ticker ?? selectedInstrument?.ticker ?? "Stock"}`}
+              ? t.signals.analyzingBtn
+              : `${t.signals.analyzeBtn} ${selectedSignal?.ticker ?? instruments.find((i) => i.instrument_id === selectedInstrumentId)?.ticker ?? ""}`}
           </button>
         </div>
 
-        {rerunError ? <ErrorBanner title="Analysis Failed" message={rerunError} /> : null}
+        {rerunError ? <ErrorBanner title={t.signals.rerunErrorTitle} message={rerunError} /> : null}
       </div>
 
       {signalsError ? (
-        <ErrorBanner title="Signals Unavailable" message={signalsError} onRetry={fetchSignals} />
+        <ErrorBanner
+          title={t.signals.unavailableTitle}
+          message={signalsError}
+          onRetry={fetchSignals}
+        />
       ) : null}
 
       {loadingSignals ? (
-        <LoadingPanel label="Loading signals..." />
+        <LoadingPanel label={t.signals.loadingSignals} />
       ) : signals.length === 0 ? (
-        <EmptyStatePanel
-          title="No signals yet"
-          description="Click Analyze above or run Find Best Opportunity to generate signals."
-        />
+        <EmptyStatePanel title={t.signals.emptyTitle} description={t.signals.emptyDesc} />
       ) : (
         <div className="stack-md">
           <div className="panel stack-sm">
@@ -361,14 +372,14 @@ export function SectionSignals({
               <table>
                 <thead>
                   <tr>
-                    <th>Stock</th>
-                    <th>Scope</th>
-                    <th>Signal</th>
-                    <th>Entry Band</th>
-                    <th>Target</th>
-                    <th>Stop / Risk</th>
-                    <th>Net Return</th>
-                    <th>Action</th>
+                    <th>{t.signals.colStock}</th>
+                    <th>{t.signals.colScope}</th>
+                    <th>{t.signals.colSignal}</th>
+                    <th>{t.signals.colEntryBand}</th>
+                    <th>{t.signals.colTarget}</th>
+                    <th>{t.signals.colStopRisk}</th>
+                    <th>{t.signals.colNetReturn}</th>
+                    <th>{t.signals.colAction}</th>
                   </tr>
                 </thead>
                 <tbody>
@@ -404,9 +415,20 @@ export function SectionSignals({
                           <button
                             type="button"
                             className={`btn btn-sm ${isSelected ? "btn-primary" : ""}`}
-                            onClick={() => setSelectedSignalId(sig.signal_id)}
+                            onClick={() => {
+                              setSelectedSignalId(sig.signal_id);
+                              if (autoVoiceEnabled) {
+                                const instName = instruments.find(
+                                  (i) => i.instrument_id === sig.instrument_id,
+                                )?.company_name;
+                                speak(buildSignalVoiceBrief(sig, instName, null, language), {
+                                  id: "sig-select",
+                                  language,
+                                });
+                              }
+                            }}
                           >
-                            {isSelected ? "Selected" : "View"}
+                            {isSelected ? t.common.selected : t.common.view}
                           </button>
                         </td>
                       </tr>
@@ -423,8 +445,7 @@ export function SectionSignals({
                 <div className="banner banner-scenario small" role="status">
                   <AlertTriangle size={16} className="text-scenario" aria-hidden="true" />
                   <span>
-                    <strong>What-If Scenario Signal:</strong> Based on user assumptions/shocks, not
-                    verified baseline market data.
+                    <strong>{t.signals.scenarioBannerStrong}</strong> {t.signals.scenarioBannerBody}
                   </span>
                 </div>
               ) : null}
@@ -433,8 +454,9 @@ export function SectionSignals({
                 <div className="banner banner-warning small" role="status">
                   <AlertTriangle size={16} className="text-warning" aria-hidden="true" />
                   <span>
-                    <strong>Expired Signal:</strong> Valid until{" "}
-                    {formatTimestampIst(selectedSignal.forecast_expiry)}. Click Analyze to refresh.
+                    <strong>{t.signals.expiredStrong}</strong>{" "}
+                    {formatTimestampIst(selectedSignal.forecast_expiry)}.{" "}
+                    {t.signals.expiredBodySuffix}
                   </span>
                 </div>
               ) : null}
@@ -447,7 +469,7 @@ export function SectionSignals({
               ) : null}
 
               {detailError ? (
-                <ErrorBanner title="Market Data / Forecast Error" message={detailError} />
+                <ErrorBanner title={t.signals.detailErrorTitle} message={detailError} />
               ) : null}
 
               <div className="panel stack-md">
@@ -467,7 +489,7 @@ export function SectionSignals({
                       <span className="mono">
                         ({selectedSignal.instrument_id} ·{" "}
                         {marketData?.exchange ?? selectedInstrument?.exchange ?? "NSE"} · ISIN{" "}
-                        {marketData?.isin ?? selectedInstrument?.isin ?? "—"})
+                        {marketData?.isin ?? selectedInstrument?.isin ?? t.common.noData})
                       </span>
                     </div>
                   </div>
@@ -486,7 +508,7 @@ export function SectionSignals({
                       className="btn btn-sm"
                       onClick={() => onInspectEvidence(selectedSignal.instrument_id)}
                     >
-                      See Evidence <ArrowRight size={13} aria-hidden="true" />
+                      {t.signals.seeEvidenceBtn} <ArrowRight size={13} aria-hidden="true" />
                     </button>
                   </div>
                 </div>
@@ -495,118 +517,126 @@ export function SectionSignals({
                   <div className="banner banner-warning small" role="status">
                     <AlertTriangle size={15} className="text-warning" aria-hidden="true" />
                     <span>
-                      <strong>Cached Snapshot Fallback:</strong> Shown price is from{" "}
-                      {marketData.provider} ({formatFreshness(marketData.data_freshness_seconds)}),
-                      not live exchange streaming.
+                      <strong>{t.signals.fallbackStrong}</strong> {t.signals.fallbackBodyMid}{" "}
+                      {marketData.provider} ({formatFreshness(marketData.data_freshness_seconds)}),{" "}
+                      {t.signals.fallbackBodyEnd}
                     </span>
                   </div>
                 ) : null}
 
-                {(marketData?.is_halted || marketData?.circuit_limit_hit) ? (
+                {marketData?.is_halted || marketData?.circuit_limit_hit ? (
                   <div className="banner banner-danger small" role="alert">
                     <ShieldAlert size={15} className="text-negative" aria-hidden="true" />
-                    <span>Trading halt or circuit limit active on {selectedSignal.ticker}.</span>
+                    <span>
+                      {t.signals.haltAlertPrefix} {selectedSignal.ticker}.
+                    </span>
                   </div>
                 ) : null}
 
                 <div className="hero-strip">
                   <div className="kpi-card">
-                    <div className="kpi-label">Latest Price</div>
+                    <div className="kpi-label">{t.signals.latestPrice}</div>
                     <div className="kpi-value mono">
                       {marketData
                         ? formatInr(marketData.raw_price)
                         : forecast
                           ? formatInr(forecast.starting_price)
-                          : "—"}
+                          : t.common.noData}
                     </div>
                     <div className="kpi-sub">
-                      {marketData ? marketData.market_session_status : "Snapshot"} ·{" "}
-                      {formatTimestampIst(marketData?.event_time ?? forecast?.price_timestamp)}
+                      {marketData
+                        ? marketData.market_session_status
+                        : t.signals.snapshotFallbackWord}{" "}
+                      · {formatTimestampIst(marketData?.event_time ?? forecast?.price_timestamp)}
                     </div>
                   </div>
 
                   <div className="kpi-card">
-                    <div className="kpi-label">Buy Zone</div>
+                    <div className="kpi-label">{t.signals.buyZone}</div>
                     <div className="kpi-value mono" style={{ fontSize: 15 }}>
                       {formatInr(selectedSignal.eligible_entry_min)} –{" "}
                       {formatInr(selectedSignal.eligible_entry_max)}
                     </div>
                     <div className="kpi-sub">
-                      Expires {formatTimestampIst(selectedSignal.forecast_expiry)}
+                      {t.signals.expiresPrefix} {formatTimestampIst(selectedSignal.forecast_expiry)}
                     </div>
                   </div>
 
                   <div className="kpi-card">
-                    <div className="kpi-label">Profit Target</div>
+                    <div className="kpi-label">{t.signals.profitTarget}</div>
                     <div className="kpi-value mono text-positive">
                       {formatInr(selectedSignal.profit_target)}
                     </div>
                     <div className="kpi-sub">
-                      Net Est. {formatSignedPct(selectedSignal.estimated_net_return)}
+                      {t.signals.netEstPrefix} {formatSignedPct(selectedSignal.estimated_net_return)}
                     </div>
                   </div>
 
                   <div className="kpi-card">
-                    <div className="kpi-label">Risk Stop</div>
+                    <div className="kpi-label">{t.signals.riskStop}</div>
                     <div className="kpi-value mono text-negative">
                       {formatInr(selectedSignal.risk_threshold)}
                     </div>
                     <div className="kpi-sub">
-                      Downside {forecast ? formatSignedPct(forecast.downside_estimate) : "—"}
+                      {t.signals.downsidePrefix}{" "}
+                      {forecast ? formatSignedPct(forecast.downside_estimate) : t.common.noData}
                     </div>
                   </div>
 
                   <div className="kpi-card">
-                    <div className="kpi-label">Max Paper Qty</div>
+                    <div className="kpi-label">{t.signals.maxPaperQty}</div>
                     <div className="kpi-value mono">
-                      {formatInteger(selectedSignal.estimated_quantity)} shares
+                      {formatInteger(selectedSignal.estimated_quantity)} {t.signals.sharesUnit}
                     </div>
                     <div className="kpi-sub">
-                      Costs {totalCostPct !== null ? formatPct(totalCostPct, 2) : "—"}
+                      {t.signals.costsPrefix}{" "}
+                      {totalCostPct !== null ? formatPct(totalCostPct, 2) : t.common.noData}
                     </div>
                   </div>
                 </div>
               </div>
 
               {detailLoading ? (
-                <LoadingPanel label="Loading forecast chart..." />
+                <LoadingPanel label={t.signals.loadingChart} />
               ) : (
                 <PriceForecastChart forecast={forecast} marketData={marketData} />
               )}
 
               <div className="grid-2">
                 <div className="panel stack-md">
-                  <h4 className="card-title">Forecast &amp; Position Breakdown</h4>
+                  <h4 className="card-title">{t.signals.breakdownTitle}</h4>
                   <div className="metrics-grid">
                     <div className="metric-tile">
-                      <div className="metric-label">Central Target</div>
+                      <div className="metric-label">{t.signals.centralTarget}</div>
                       <div className="metric-value mono">
                         {finalPoint
                           ? formatInr(finalPoint.central_price)
                           : forecast
                             ? formatSignedPct(forecast.central_estimate)
-                            : "—"}
+                            : t.common.noData}
                       </div>
                     </div>
                     <div className="metric-tile">
-                      <div className="metric-label">Forecast Band</div>
+                      <div className="metric-label">{t.signals.forecastBand}</div>
                       <div className="metric-value small mono">
                         {finalPoint
                           ? `${formatInr(finalPoint.lower_price)} – ${formatInr(finalPoint.upper_price)}`
-                          : "—"}
+                          : t.common.noData}
                       </div>
                     </div>
                     <div className="metric-tile">
-                      <div className="metric-label">Gross / Net Return</div>
+                      <div className="metric-label">{t.signals.grossNetReturn}</div>
                       <div className="metric-value small mono">
                         {formatSignedPct(selectedSignal.estimated_gross_return)} /{" "}
                         {formatSignedPct(selectedSignal.estimated_net_return)}
                       </div>
                     </div>
                     <div className="metric-tile">
-                      <div className="metric-label">Virtual Capital</div>
+                      <div className="metric-label">{t.signals.virtualCapital}</div>
                       <div className="metric-value small mono">
-                        {activePortfolio ? formatInr(activePortfolio.initial_capital) : "Sign in"}
+                        {activePortfolio
+                          ? formatInr(activePortfolio.initial_capital)
+                          : t.signals.signInPrompt}
                       </div>
                     </div>
                   </div>
@@ -624,7 +654,9 @@ export function SectionSignals({
                   <details className="accordion">
                     <summary>
                       <span>{BEGINNER_GLOSSARY[language].heading}</span>
-                      <span className="small muted">{BEGINNER_GLOSSARY[language].expandLabel}</span>
+                      <span className="small muted">
+                        {BEGINNER_GLOSSARY[language].expandLabel}
+                      </span>
                     </summary>
                     <div className="accordion-body stack-sm small">
                       {BEGINNER_GLOSSARY[language].items.map((item) => (

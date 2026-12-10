@@ -5,6 +5,7 @@ import App from "../App";
 import { ApiError } from "../api/client";
 import { api } from "../api/endpoints";
 import { VoiceBriefingButton } from "../components/VoiceBriefingButton";
+import { VoiceProvider } from "../context/VoiceContext";
 
 describe("App Navigation, AuthModal & Accessibility", () => {
   it("renders skip link, drift guard banner, switches tabs, and supports Escape on AuthModal", async () => {
@@ -62,11 +63,13 @@ describe("App Navigation, AuthModal & Accessibility", () => {
     expect(screen.getByRole("link", { name: /Skip to main content/i })).toBeInTheDocument();
     expect(await screen.findByText(/Signals Suspended \(Drift Guard\)/i)).toBeInTheDocument();
 
-    // Open and close AuthModal with Escape
-    await user.click(screen.getByRole("button", { name: /Sign In \/ Register/i }));
+    // Open and close AuthModal with Escape and verify focus restores to trigger button
+    const signInTrigger = screen.getByRole("button", { name: /Sign In \/ Register/i });
+    await user.click(signInTrigger);
     expect(screen.getByRole("dialog")).toBeInTheDocument();
     await user.keyboard("{Escape}");
     expect(screen.queryByRole("dialog")).not.toBeInTheDocument();
+    expect(signInTrigger).toHaveFocus();
 
     // Switch to Signals tab
     await user.click(screen.getByRole("tab", { name: /Buy \/ Sell Signals/i }));
@@ -80,13 +83,18 @@ describe("App Navigation, AuthModal & Accessibility", () => {
       expect(screen.getByRole("heading", { name: /Research & Evidence/i })).toBeInTheDocument();
     });
 
-    // Switch language to Hindi and verify accessible localized tabs & footer
-    await user.click(screen.getByRole("button", { name: "हिं" }));
+    // Switch language to Hindi and verify full website localization + Global Voice toggle
+    await user.click(screen.getByRole("button", { name: "हिंदी" }));
+    expect(document.documentElement.lang).toBe("hi");
     expect(screen.getByRole("tab", { name: /खरीद \/ बिक्री संकेत/i })).toBeInTheDocument();
     expect(screen.getByRole("tab", { name: /सर्वश्रेष्ठ अवसर खोजें/i })).toBeInTheDocument();
+    expect(screen.getByRole("heading", { name: /शोध एवं प्रमाण/i })).toBeInTheDocument();
+    const voiceGuideBtn = screen.getByRole("button", { name: /आवाज़ गाइड: बंद/i });
+    await user.click(voiceGuideBtn);
+    expect(screen.getByRole("button", { name: /आवाज़ गाइड: चालू/i })).toBeInTheDocument();
   });
 
-  it("toggles VoiceBriefingButton speech synthesis cleanly and cancels on stop", async () => {
+  it("enforces exclusive speech playback across multiple VoiceBriefingButtons", async () => {
     const user = userEvent.setup();
     const speakMock = vi.fn();
     const cancelMock = vi.fn();
@@ -94,6 +102,7 @@ describe("App Navigation, AuthModal & Accessibility", () => {
       text: string;
       lang = "";
       rate = 1;
+      voice: SpeechSynthesisVoice | null = null;
       onend: (() => void) | null = null;
       onerror: (() => void) | null = null;
       constructor(t: string) {
@@ -102,19 +111,41 @@ describe("App Navigation, AuthModal & Accessibility", () => {
     }
     vi.stubGlobal("SpeechSynthesisUtterance", FakeUtterance);
     Object.defineProperty(window, "speechSynthesis", {
-      value: { speak: speakMock, cancel: cancelMock },
+      value: {
+        speak: speakMock,
+        cancel: cancelMock,
+        getVoices: () => [{ lang: "hi-IN", name: "Hindi" }, { lang: "en-IN", name: "English" }],
+      },
       configurable: true,
     });
 
-    render(<VoiceBriefingButton text="Infosys net return estimate is 2.4 percent." language="en" />);
-    const btn = screen.getByRole("button", { name: /Listen/i });
-    await user.click(btn);
-    expect(speakMock).toHaveBeenCalledTimes(1);
-    expect(screen.getByRole("button", { name: /Stop/i })).toHaveAttribute("aria-pressed", "true");
+    render(
+      <VoiceProvider>
+        <VoiceBriefingButton text="First card summary." language="en" label="Listen First" />
+        <VoiceBriefingButton text="Second card summary." language="en" label="Listen Second" />
+      </VoiceProvider>,
+    );
 
-    await user.click(screen.getByRole("button", { name: /Stop/i }));
+    await user.click(screen.getByRole("button", { name: "Listen First" }));
+    await waitFor(() => {
+      expect(speakMock).toHaveBeenCalledTimes(1);
+    });
+    expect(screen.getByRole("button", { name: "Stop" })).toHaveAttribute("aria-pressed", "true");
+
+    // Clicking second button immediately stops the first one and resets its label
+    await user.click(screen.getByRole("button", { name: "Listen Second" }));
+    await waitFor(() => {
+      expect(speakMock).toHaveBeenCalledTimes(2);
+    });
+    expect(screen.getByRole("button", { name: "Listen First" })).toHaveAttribute(
+      "aria-pressed",
+      "false",
+    );
+    expect(screen.getByRole("button", { name: "Stop" })).toHaveAttribute("aria-pressed", "true");
+
+    await user.click(screen.getByRole("button", { name: "Stop" }));
     expect(cancelMock).toHaveBeenCalled();
-    expect(screen.getByRole("button", { name: /Listen/i })).toHaveAttribute("aria-pressed", "false");
+    expect(screen.queryByRole("button", { name: "Stop" })).not.toBeInTheDocument();
     vi.unstubAllGlobals();
   });
 

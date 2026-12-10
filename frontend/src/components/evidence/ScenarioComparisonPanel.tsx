@@ -2,15 +2,13 @@ import { useEffect, useMemo, useState, type FormEvent } from "react";
 import { AlertTriangle, Sparkles, Zap } from "lucide-react";
 import { ApiError } from "../../api/client";
 import { api } from "../../api/endpoints";
-import type {
-  ClaimOut,
-  ForecastOut,
-  ScenarioOut,
-  UserPublic,
-} from "../../types/api";
+import { useLanguage } from "../../context/LanguageContext";
+import { useVoice } from "../../context/VoiceContext";
+import type { ClaimOut, ForecastOut, ScenarioOut, UserPublic } from "../../types/api";
 import { formatInr, formatPct, formatSignedPct } from "../../utils/format";
 import { sanitizeDisplayText } from "../../utils/security";
 import { RunScopeBadge } from "../StatusBadges";
+import { VoiceBriefingButton } from "../VoiceBriefingButton";
 
 interface ScenarioComparisonPanelProps {
   instrumentId: string;
@@ -31,6 +29,9 @@ export function ScenarioComparisonPanel({
   claims,
   onOpenAuth,
 }: ScenarioComparisonPanelProps) {
+  const { language, t } = useLanguage();
+  const { autoVoiceEnabled, speak } = useVoice();
+
   const [scenarios, setScenarios] = useState<ScenarioOut[]>([]);
   const [selectedScenarioId, setSelectedScenarioId] = useState("");
   const [scenarioForecast, setScenarioForecast] = useState<ForecastOut | null>(null);
@@ -99,6 +100,17 @@ export function ScenarioComparisonPanel({
     };
   }, [activeScenario]);
 
+  function notify(kind: "info" | "error", text: string) {
+    setFeedback({ kind, text });
+    if (autoVoiceEnabled) {
+      speak(text, {
+        id: "scenario-fb",
+        language,
+        priority: kind === "error" ? "assertive" : "polite",
+      });
+    }
+  }
+
   async function handleCreateScenario(e: FormEvent) {
     e.preventDefault();
     if (!baselineForecast) return;
@@ -113,14 +125,11 @@ export function ScenarioComparisonPanel({
       });
       setScenarioName("");
       setScenarioNotes("");
-      setFeedback({ kind: "info", text: `Created isolated Scenario "${scen.name}".` });
+      notify("info", `Created isolated Scenario "${scen.name}".`);
       await refreshScenarios();
       setSelectedScenarioId(scen.scenario_id);
     } catch (err) {
-      setFeedback({
-        kind: "error",
-        text: err instanceof ApiError ? err.message : "Failed to create scenario.",
-      });
+      notify("error", err instanceof ApiError ? err.message : "Failed to create scenario.");
     } finally {
       setBusy(false);
     }
@@ -129,27 +138,38 @@ export function ScenarioComparisonPanel({
   async function handleApplyShock(e: FormEvent) {
     e.preventDefault();
     if (!activeScenario) return;
+    const pricePct = Number(shockPricePct);
+    const volMult = Number(shockVolMult);
+    const sentDelta = Number(shockSentDelta);
+    if (!Number.isFinite(pricePct) || !Number.isFinite(volMult) || !Number.isFinite(sentDelta)) {
+      notify(
+        "error",
+        language === "hi"
+          ? "कृपया झटके के लिए मान्य संख्याएं दर्ज करें।"
+          : "Enter valid numeric shock parameters.",
+      );
+      return;
+    }
     setBusy(true);
     setFeedback(null);
     try {
       const fct = await api.applyMarketShock(activeScenario.scenario_id, {
         shock_name: shockName.trim(),
-        price_shock_pct: Number.parseFloat(shockPricePct),
-        volatility_multiplier: Number.parseFloat(shockVolMult),
-        sentiment_delta: Number.parseFloat(shockSentDelta),
+        price_shock_pct: pricePct,
+        volatility_multiplier: volMult,
+        sentiment_delta: sentDelta,
         description: shockDesc.trim(),
       });
       setScenarioForecast(fct);
-      setFeedback({
-        kind: "info",
-        text: `Applied shock "${shockName}" to Scenario only (Baseline untouched).`,
-      });
+      notify(
+        "info",
+        language === "hi"
+          ? `झटका "${shockName}" केवल काल्पनिक परिदृश्य में लागू किया गया (मुख्य डेटा सुरक्षित)।`
+          : `Applied shock "${shockName}" to Scenario only (Baseline untouched).`,
+      );
       await refreshScenarios();
     } catch (err) {
-      setFeedback({
-        kind: "error",
-        text: err instanceof ApiError ? err.message : "Failed to apply market shock.",
-      });
+      notify("error", err instanceof ApiError ? err.message : "Failed to apply market shock.");
     } finally {
       setBusy(false);
     }
@@ -165,29 +185,36 @@ export function ScenarioComparisonPanel({
         reason: withdrawReason.trim(),
       });
       setWithdrawReason("");
-      setFeedback({
-        kind: "info",
-        text: "Scenario assumption withdrawn and scenario invalidated.",
-      });
+      notify(
+        "info",
+        language === "hi"
+          ? "परिदृश्य अनुमान वापस ले लिया गया और परिदृश्य रद्द हो गया।"
+          : "Scenario assumption withdrawn and scenario invalidated.",
+      );
       await refreshScenarios();
     } catch (err) {
-      setFeedback({
-        kind: "error",
-        text: err instanceof ApiError ? err.message : "Failed to withdraw assumption.",
-      });
+      notify("error", err instanceof ApiError ? err.message : "Failed to withdraw assumption.");
     } finally {
       setBusy(false);
     }
   }
+
+  const comparisonBrief =
+    baselineForecast && scenarioForecast
+      ? language === "hi"
+        ? `मुख्य अनुमान ${formatSignedPct(baselineForecast.central_estimate)} है, जबकि काल्पनिक परिदृश्य अनुमान ${formatSignedPct(scenarioForecast.central_estimate)} है। मुख्य परिणाम अप्रभावित हैं।`
+        : `Baseline estimate is ${formatSignedPct(baselineForecast.central_estimate)}, compared to Scenario estimate ${formatSignedPct(scenarioForecast.central_estimate)}. Baseline remains protected.`
+      : "";
 
   return (
     <div className="panel stack-md">
       <div className="split-row">
         <div className="row-wrap">
           <Sparkles size={18} className="text-scenario" aria-hidden="true" />
-          <h3 className="card-title">Baseline vs. What-If Scenario</h3>
+          <h3 className="card-title">{t.scenarios.heading}</h3>
         </div>
         <div className="row-wrap">
+          {comparisonBrief ? <VoiceBriefingButton text={comparisonBrief} language={language} /> : null}
           <RunScopeBadge scope="BASELINE" />
           <RunScopeBadge scope="SCENARIO" />
         </div>
@@ -195,16 +222,13 @@ export function ScenarioComparisonPanel({
 
       <div className="banner banner-scenario small">
         <AlertTriangle size={15} className="text-scenario" aria-hidden="true" />
-        <span>
-          Baseline stays protected with verified facts only. Scenarios test hypothetical what-if
-          assumptions separately.
-        </span>
+        <span>{t.scenarios.infoBanner}</span>
       </div>
 
       {!user ? (
         <div>
           <button type="button" className="btn btn-primary btn-sm" onClick={onOpenAuth}>
-            Sign in to test What-If Scenarios
+            {t.scenarios.signInBtn}
           </button>
         </div>
       ) : (
@@ -221,31 +245,31 @@ export function ScenarioComparisonPanel({
           <div className="grid-2">
             <div className="panel-elevated stack-sm">
               <div className="split-row">
-                <strong>BASELINE (Protected)</strong>
+                <strong>{t.scenarios.baselineProtected}</strong>
                 <RunScopeBadge scope="BASELINE" />
               </div>
               {baselineForecast ? (
                 <div className="metrics-grid">
                   <div className="metric-tile">
-                    <div className="metric-label">Price</div>
+                    <div className="metric-label">{t.scenarios.price}</div>
                     <div className="metric-value mono">
                       {formatInr(baselineForecast.starting_price)}
                     </div>
                   </div>
                   <div className="metric-tile">
-                    <div className="metric-label">Est. Return</div>
+                    <div className="metric-label">{t.scenarios.estReturn}</div>
                     <div className="metric-value mono">
                       {formatSignedPct(baselineForecast.central_estimate)}
                     </div>
                   </div>
                   <div className="metric-tile">
-                    <div className="metric-label">Downside</div>
+                    <div className="metric-label">{t.scenarios.downside}</div>
                     <div className="metric-value mono text-negative">
                       {formatSignedPct(baselineForecast.downside_estimate)}
                     </div>
                   </div>
                   <div className="metric-tile">
-                    <div className="metric-label">Uncertainty</div>
+                    <div className="metric-label">{t.scenarios.uncertainty}</div>
                     <div className="metric-value mono">
                       {formatPct(baselineForecast.forecast_uncertainty, 2)}
                     </div>
@@ -253,7 +277,7 @@ export function ScenarioComparisonPanel({
                 </div>
               ) : (
                 <div className="small muted">
-                  Run AI Debate first to create a Baseline forecast for {instrumentId}.
+                  {t.scenarios.runDebateFirst} {instrumentId}.
                 </div>
               )}
             </div>
@@ -263,7 +287,7 @@ export function ScenarioComparisonPanel({
               style={{ borderColor: "var(--scenario-border)" }}
             >
               <div className="split-row">
-                <strong>SCENARIO (Hypothetical)</strong>
+                <strong>{t.scenarios.scenarioHypothetical}</strong>
                 <RunScopeBadge scope="SCENARIO" />
               </div>
               {activeScenario ? (
@@ -292,25 +316,25 @@ export function ScenarioComparisonPanel({
                     <>
                       <div className="metrics-grid">
                         <div className="metric-tile">
-                          <div className="metric-label">Scenario Price</div>
+                          <div className="metric-label">{t.scenarios.scenPrice}</div>
                           <div className="metric-value mono">
                             {formatInr(scenarioForecast.starting_price)}
                           </div>
                         </div>
                         <div className="metric-tile">
-                          <div className="metric-label">Scenario Return</div>
+                          <div className="metric-label">{t.scenarios.scenReturn}</div>
                           <div className="metric-value mono">
                             {formatSignedPct(scenarioForecast.central_estimate)}
                           </div>
                         </div>
                         <div className="metric-tile">
-                          <div className="metric-label">Downside</div>
+                          <div className="metric-label">{t.scenarios.downside}</div>
                           <div className="metric-value mono text-negative">
                             {formatSignedPct(scenarioForecast.downside_estimate)}
                           </div>
                         </div>
                         <div className="metric-tile">
-                          <div className="metric-label">Uncertainty</div>
+                          <div className="metric-label">{t.scenarios.uncertainty}</div>
                           <div className="metric-value mono">
                             {formatPct(scenarioForecast.forecast_uncertainty, 2)}
                           </div>
@@ -320,11 +344,11 @@ export function ScenarioComparisonPanel({
                       {baselineForecast &&
                       baselineForecast.forecast_id === activeScenario.baseline_forecast_id ? (
                         <div className="banner banner-scenario small mono">
-                          Diff vs Baseline: Return{" "}
+                          {t.scenarios.diffPrefix}{" "}
                           {formatSignedPct(
                             scenarioForecast.central_estimate - baselineForecast.central_estimate,
                           )}{" "}
-                          · Price{" "}
+                          ·{" "}
                           {formatInr(
                             scenarioForecast.starting_price - baselineForecast.starting_price,
                           )}
@@ -334,16 +358,16 @@ export function ScenarioComparisonPanel({
                   ) : null}
                 </div>
               ) : (
-                <div className="small muted">No scenarios yet. Create one below.</div>
+                <div className="small muted">{t.scenarios.noScenariosYet}</div>
               )}
             </div>
           </div>
 
           <div className="grid-2">
             <form className="panel-elevated stack-sm" onSubmit={handleCreateScenario}>
-              <h4 className="card-title">New Scenario</h4>
+              <h4 className="card-title">{t.scenarios.newScenario}</h4>
               <div className="field">
-                <label htmlFor="scen-name">Name</label>
+                <label htmlFor="scen-name">{t.scenarios.nameLabel}</label>
                 <input
                   id="scen-name"
                   className="input"
@@ -351,12 +375,12 @@ export function ScenarioComparisonPanel({
                   minLength={2}
                   value={scenarioName}
                   onChange={(e) => setScenarioName(e.target.value)}
-                  placeholder="e.g., Margin Stress Case"
+                  placeholder={t.scenarios.namePlaceholder}
                 />
               </div>
               {claims.length > 0 ? (
                 <div className="field">
-                  <label>Include Claims (Optional)</label>
+                  <label>{t.scenarios.includeClaims}</label>
                   <div className="stack-sm" style={{ maxHeight: 110, overflowY: "auto" }}>
                     {claims.map((c) => (
                       <label
@@ -385,7 +409,7 @@ export function ScenarioComparisonPanel({
                 </div>
               ) : null}
               <div className="field">
-                <label htmlFor="scen-notes">Notes (Optional)</label>
+                <label htmlFor="scen-notes">{t.scenarios.notesLabel}</label>
                 <input
                   id="scen-notes"
                   className="input"
@@ -399,18 +423,18 @@ export function ScenarioComparisonPanel({
                   className="btn btn-primary btn-sm"
                   disabled={busy || !baselineForecast || scenarioName.trim().length < 2}
                 >
-                  Create Scenario
+                  {t.scenarios.createBtn}
                 </button>
               </div>
             </form>
 
             {activeScenario ? (
               <div className="panel-elevated stack-sm">
-                <h4 className="card-title">Apply Market Shock or Withdraw</h4>
+                <h4 className="card-title">{t.scenarios.shockHeading}</h4>
                 <form className="stack-sm" onSubmit={handleApplyShock}>
                   <div className="grid-2">
                     <div className="field">
-                      <label htmlFor="shock-name">Shock Name</label>
+                      <label htmlFor="shock-name">{t.scenarios.shockName}</label>
                       <input
                         id="shock-name"
                         className="input"
@@ -420,7 +444,7 @@ export function ScenarioComparisonPanel({
                       />
                     </div>
                     <div className="field">
-                      <label htmlFor="shock-pct">Price Shock (-0.6 to +0.6)</label>
+                      <label htmlFor="shock-pct">{t.scenarios.priceShock}</label>
                       <input
                         id="shock-pct"
                         className="input mono"
@@ -434,7 +458,7 @@ export function ScenarioComparisonPanel({
                       />
                     </div>
                     <div className="field">
-                      <label htmlFor="shock-vol">Volatility Mult</label>
+                      <label htmlFor="shock-vol">{t.scenarios.volMult}</label>
                       <input
                         id="shock-vol"
                         className="input mono"
@@ -448,7 +472,7 @@ export function ScenarioComparisonPanel({
                       />
                     </div>
                     <div className="field">
-                      <label htmlFor="shock-sent">Sentiment Delta</label>
+                      <label htmlFor="shock-sent">{t.scenarios.sentDelta}</label>
                       <input
                         id="shock-sent"
                         className="input mono"
@@ -463,7 +487,7 @@ export function ScenarioComparisonPanel({
                     </div>
                   </div>
                   <div className="field">
-                    <label htmlFor="shock-desc">Description</label>
+                    <label htmlFor="shock-desc">{t.scenarios.descLabel}</label>
                     <input
                       id="shock-desc"
                       className="input"
@@ -479,13 +503,13 @@ export function ScenarioComparisonPanel({
                     disabled={busy || activeScenario.status !== "ACTIVE"}
                   >
                     <Zap size={13} aria-hidden="true" />
-                    Apply Shock
+                    {t.scenarios.applyShockBtn}
                   </button>
                 </form>
 
                 <form className="inline-form" onSubmit={handleWithdrawAssumption}>
                   <div className="field" style={{ flex: 1 }}>
-                    <label htmlFor="withdraw-reason">Withdraw Reason</label>
+                    <label htmlFor="withdraw-reason">{t.scenarios.withdrawReason}</label>
                     <input
                       id="withdraw-reason"
                       className="input"
@@ -500,7 +524,7 @@ export function ScenarioComparisonPanel({
                     className="btn btn-danger btn-sm"
                     disabled={busy || withdrawReason.trim().length < 3}
                   >
-                    Invalidate
+                    {t.scenarios.invalidateBtn}
                   </button>
                 </form>
               </div>

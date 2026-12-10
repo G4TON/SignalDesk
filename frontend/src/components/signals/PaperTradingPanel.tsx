@@ -2,6 +2,8 @@ import { useEffect, useState, type FormEvent } from "react";
 import { Wallet } from "lucide-react";
 import { ApiError } from "../../api/client";
 import { api } from "../../api/endpoints";
+import { useLanguage } from "../../context/LanguageContext";
+import { useVoice } from "../../context/VoiceContext";
 import type {
   PaperPortfolioOut,
   PaperTradeOut,
@@ -24,7 +26,8 @@ interface PaperTradingPanelProps {
 }
 
 /**
- * Manual educational paper-trading panel. Never auto-creates positions from signals.
+ * Manual educational paper-trading panel enforcing server risk/tax/liquidity checks
+ * and localized voice/screen-reader feedback.
  */
 export function PaperTradingPanel({
   user,
@@ -36,6 +39,9 @@ export function PaperTradingPanel({
   onTradeSubmitted,
   onOpenAuth,
 }: PaperTradingPanelProps) {
+  const { language, t } = useLanguage();
+  const { autoVoiceEnabled, speak } = useVoice();
+
   const [tradeSide, setTradeSide] = useState<TradeSide>("BUY");
   const [tradeQty, setTradeQty] = useState<string>("10");
   const [orderType, setOrderType] = useState<"MARKET" | "LIMIT">("MARKET");
@@ -61,21 +67,29 @@ export function PaperTradingPanel({
     selectedSignal.state === "CLOSED" ||
     selectedSignal.state === "WAIT";
 
+  function notifyTrade(kind: "info" | "error", text: string) {
+    setTradeMessage({ kind, text });
+    if (autoVoiceEnabled) {
+      speak(text, {
+        id: "paper-trade",
+        language,
+        priority: kind === "error" ? "assertive" : "polite",
+      });
+    }
+  }
+
   async function handleSubmitPaperTrade(e: FormEvent) {
     e.preventDefault();
     if (!activePortfolio) return;
     setTradeMessage(null);
     const trimmedQty = tradeQty.trim();
     if (!/^\d+$/.test(trimmedQty)) {
-      setTradeMessage({ kind: "error", text: "Enter a whole positive share quantity." });
+      notifyTrade("error", t.paperTrading.errWholeQty);
       return;
     }
     const qty = Number(trimmedQty);
     if (!Number.isInteger(qty) || qty < 1 || qty > 1_000_000) {
-      setTradeMessage({
-        kind: "error",
-        text: "Quantity must be an integer between 1 and 1,000,000.",
-      });
+      notifyTrade("error", t.paperTrading.errQtyRange);
       return;
     }
     let parsedLimit: number | null = null;
@@ -83,7 +97,7 @@ export function PaperTradingPanel({
       const trimmedLimit = limitPrice.trim();
       const limitNum = Number(trimmedLimit);
       if (!trimmedLimit || !Number.isFinite(limitNum) || limitNum <= 0) {
-        setTradeMessage({ kind: "error", text: "Enter a valid positive limit price in INR." });
+        notifyTrade("error", t.paperTrading.errPositiveLimit);
         return;
       }
       parsedLimit = limitNum;
@@ -99,19 +113,20 @@ export function PaperTradingPanel({
         limit_price: parsedLimit,
         signal_id: selectedSignal.signal_id,
       });
-      setTradeMessage({
-        kind: trade.execution_status === "REJECTED" ? "error" : "info",
-        text:
-          trade.execution_status === "REJECTED"
-            ? `Rejected: ${trade.rejection_reason ?? "Risk limit exceeded."}`
-            : `${trade.execution_status}: ${trade.side} ${trade.executed_quantity}/${trade.requested_quantity} ${trade.ticker} @ ${formatInr(trade.execution_price)} (Fees: ${formatInr(trade.estimated_fees_and_taxes)})`,
-      });
+      if (trade.execution_status === "REJECTED") {
+        notifyTrade(
+          "error",
+          `${t.paperTrading.rejectedPrefix} ${trade.rejection_reason ?? t.paperTrading.errFailed}`,
+        );
+      } else {
+        notifyTrade(
+          "info",
+          `${trade.execution_status}: ${trade.side} ${trade.executed_quantity}/${trade.requested_quantity} ${trade.ticker} @ ${formatInr(trade.execution_price)} (${t.paperTrading.colFees}: ${formatInr(trade.estimated_fees_and_taxes)})`,
+        );
+      }
       await onTradeSubmitted();
     } catch (err) {
-      setTradeMessage({
-        kind: "error",
-        text: err instanceof ApiError ? err.message : "Paper trade failed.",
-      });
+      notifyTrade("error", err instanceof ApiError ? err.message : t.paperTrading.errFailed);
     } finally {
       setSubmittingTrade(false);
     }
@@ -122,20 +137,21 @@ export function PaperTradingPanel({
       <div className="split-row">
         <div className="row-wrap">
           <Wallet size={16} aria-hidden="true" />
-          <h4 className="card-title">Paper Trading Simulator</h4>
+          <h4 className="card-title">{t.paperTrading.title}</h4>
         </div>
-        <span className="badge badge-neutral">Virtual INR Only</span>
+        {activePortfolio ? (
+          <span className="badge badge-neutral mono">{activePortfolio.run_scope}</span>
+        ) : null}
       </div>
 
       {!user ? (
         <div className="stack-sm">
           <p className="small muted" style={{ margin: 0 }}>
-            Sign in to simulate virtual trades with Indian delivery fees, slippage, and liquidity
-            caps.
+            {t.paperTrading.signInHint}
           </p>
           <div>
             <button type="button" className="btn btn-primary btn-sm" onClick={onOpenAuth}>
-              Sign In for Paper Trading
+              {t.paperTrading.signInBtn}
             </button>
           </div>
         </div>
@@ -143,15 +159,15 @@ export function PaperTradingPanel({
         <div className="stack-md">
           <div className="metrics-grid">
             <div className="metric-tile">
-              <div className="metric-label">Cash</div>
+              <div className="metric-label">{t.paperTrading.cash}</div>
               <div className="metric-value mono">{formatInr(activePortfolio.available_cash)}</div>
             </div>
             <div className="metric-tile">
-              <div className="metric-label">Equity</div>
+              <div className="metric-label">{t.paperTrading.equity}</div>
               <div className="metric-value mono">{formatInr(activePortfolio.total_equity)}</div>
             </div>
             <div className="metric-tile">
-              <div className="metric-label">Drawdown</div>
+              <div className="metric-label">{t.paperTrading.drawdown}</div>
               <div className="metric-value mono">
                 {formatPct(activePortfolio.drawdown_pct, 2)}
               </div>
@@ -160,7 +176,7 @@ export function PaperTradingPanel({
 
           {portfolios.length > 1 ? (
             <div className="field">
-              <label htmlFor="paper-portfolio-select">Portfolio</label>
+              <label htmlFor="paper-portfolio-select">{t.paperTrading.portfolio}</label>
               <select
                 id="paper-portfolio-select"
                 className="select"
@@ -187,33 +203,32 @@ export function PaperTradingPanel({
 
           {scopeMismatch ? (
             <div className="banner banner-warning small" role="status">
-              Select the matching {selectedSignal.run_scope} portfolio to simulate against this
-              signal.
+              {t.paperTrading.scopeMismatchPrefix} {selectedSignal.run_scope}{" "}
+              {t.paperTrading.scopeMismatchSuffix}
             </div>
           ) : null}
 
           {blockedSignalState ? (
             <div className="banner banner-warning small" role="status">
-              Signal is in {selectedSignal.state} state — paper orders linked to this signal are
-              blocked until refreshed.
+              {t.paperTrading.blockedPrefix} {selectedSignal.state} {t.paperTrading.blockedSuffix}
             </div>
           ) : null}
 
           <form className="inline-form" noValidate onSubmit={handleSubmitPaperTrade}>
             <div className="field" style={{ minWidth: 85 }}>
-              <label htmlFor="trade-side">Side</label>
+              <label htmlFor="trade-side">{t.paperTrading.side}</label>
               <select
                 id="trade-side"
                 className="select"
                 value={tradeSide}
                 onChange={(e) => setTradeSide(e.target.value as TradeSide)}
               >
-                <option value="BUY">BUY</option>
-                <option value="SELL">SELL</option>
+                <option value="BUY">{t.paperTrading.buy}</option>
+                <option value="SELL">{t.paperTrading.sell}</option>
               </select>
             </div>
             <div className="field" style={{ minWidth: 90 }}>
-              <label htmlFor="trade-qty">Qty</label>
+              <label htmlFor="trade-qty">{t.paperTrading.qty}</label>
               <input
                 id="trade-qty"
                 className="input mono"
@@ -226,7 +241,7 @@ export function PaperTradingPanel({
               />
             </div>
             <div className="field" style={{ minWidth: 105 }}>
-              <label htmlFor="trade-order-type">Order</label>
+              <label htmlFor="trade-order-type">{t.paperTrading.order}</label>
               <select
                 id="trade-order-type"
                 className="select"
@@ -239,7 +254,7 @@ export function PaperTradingPanel({
             </div>
             {orderType === "LIMIT" ? (
               <div className="field" style={{ minWidth: 110 }}>
-                <label htmlFor="trade-limit">Limit (₹)</label>
+                <label htmlFor="trade-limit">{t.paperTrading.limitInr}</label>
                 <input
                   id="trade-limit"
                   className="input mono"
@@ -257,18 +272,22 @@ export function PaperTradingPanel({
               className="btn btn-primary"
               disabled={submittingTrade || scopeMismatch || blockedSignalState}
             >
-              {submittingTrade ? "Sending..." : `Simulate ${tradeSide}`}
+              {submittingTrade
+                ? t.paperTrading.sending
+                : tradeSide === "BUY"
+                  ? t.paperTrading.simulateBuy
+                  : t.paperTrading.simulateSell}
             </button>
           </form>
 
-          {(activePortfolio.positions.length > 0 || trades.length > 0) ? (
+          {activePortfolio.positions.length > 0 || trades.length > 0 ? (
             <details className="accordion">
               <summary>
                 <span>
-                  Positions ({activePortfolio.positions.length}) &amp; Trade History (
-                  {trades.length})
+                  {t.paperTrading.positionsLabel} ({activePortfolio.positions.length}) &amp;{" "}
+                  {t.paperTrading.tradeHistoryLabel} ({trades.length})
                 </span>
-                <span className="small muted">Expand</span>
+                <span className="small muted">{t.common.expand}</span>
               </summary>
               <div className="accordion-body stack-md">
                 {activePortfolio.positions.length > 0 ? (
@@ -276,11 +295,11 @@ export function PaperTradingPanel({
                     <table>
                       <thead>
                         <tr>
-                          <th>Stock</th>
-                          <th>Qty</th>
-                          <th>Avg</th>
-                          <th>Value</th>
-                          <th>P&amp;L</th>
+                          <th>{t.paperTrading.colStock}</th>
+                          <th>{t.paperTrading.colQty}</th>
+                          <th>{t.paperTrading.colAvg}</th>
+                          <th>{t.paperTrading.colValue}</th>
+                          <th>{t.paperTrading.colPnl}</th>
                         </tr>
                       </thead>
                       <tbody className="mono small">
@@ -309,25 +328,25 @@ export function PaperTradingPanel({
                     <table>
                       <thead>
                         <tr>
-                          <th>Stock</th>
-                          <th>Side</th>
-                          <th>Status</th>
-                          <th>Qty</th>
-                          <th>Price</th>
-                          <th>Fees</th>
+                          <th>{t.paperTrading.colStock}</th>
+                          <th>{t.paperTrading.colSide}</th>
+                          <th>{t.paperTrading.colStatus}</th>
+                          <th>{t.paperTrading.colQty}</th>
+                          <th>{t.paperTrading.colPrice}</th>
+                          <th>{t.paperTrading.colFees}</th>
                         </tr>
                       </thead>
                       <tbody className="mono small">
-                        {trades.slice(0, 8).map((t) => (
-                          <tr key={t.trade_id}>
-                            <td>{t.ticker}</td>
-                            <td>{t.side}</td>
-                            <td>{t.execution_status}</td>
+                        {trades.slice(0, 8).map((tr) => (
+                          <tr key={tr.trade_id}>
+                            <td>{tr.ticker}</td>
+                            <td>{tr.side}</td>
+                            <td>{tr.execution_status}</td>
                             <td>
-                              {t.executed_quantity}/{t.requested_quantity}
+                              {tr.executed_quantity}/{tr.requested_quantity}
                             </td>
-                            <td>{formatInr(t.execution_price)}</td>
-                            <td>{formatInr(t.estimated_fees_and_taxes)}</td>
+                            <td>{formatInr(tr.execution_price)}</td>
+                            <td>{formatInr(tr.estimated_fees_and_taxes)}</td>
                           </tr>
                         ))}
                       </tbody>
@@ -339,7 +358,7 @@ export function PaperTradingPanel({
           ) : null}
         </div>
       ) : (
-        <LoadingPanel label="Loading portfolio..." />
+        <LoadingPanel label={t.paperTrading.loadingPortfolio} />
       )}
     </div>
   );

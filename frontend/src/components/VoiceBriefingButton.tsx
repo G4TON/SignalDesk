@@ -1,5 +1,7 @@
-import { useEffect, useState } from "react";
+import { useId } from "react";
 import { Square, Volume2 } from "lucide-react";
+import { useLanguage } from "../context/LanguageContext";
+import { useVoice } from "../context/VoiceContext";
 import type { AppLanguage } from "../utils/beginnerGuide";
 
 interface VoiceBriefingButtonProps {
@@ -10,47 +12,29 @@ interface VoiceBriefingButtonProps {
 }
 
 /**
- * Accessible browser speech synthesis control that reads plain-language
- * stock explanations aloud for first-time retail investors.
+ * Accessible speech-synthesis toggle button wired into the global VoiceContext so only
+ * one speaker plays at a time and stops cleanly across card/tab switches.
  */
 export function VoiceBriefingButton({
   text,
-  language = "en",
+  language: langProp,
   compact = true,
   label,
 }: VoiceBriefingButtonProps) {
-  const [speaking, setSpeaking] = useState(false);
+  const speakerId = useId();
+  const { language: ctxLang, t } = useLanguage();
+  const { speechSupported, activeSpeakerId, speak, stop } = useVoice();
 
-  const speechSupported =
-    typeof window !== "undefined" &&
-    "speechSynthesis" in window &&
-    typeof window.SpeechSynthesisUtterance !== "undefined";
-
-  useEffect(() => {
-    return () => {
-      if (speechSupported) {
-        window.speechSynthesis.cancel();
-      }
-    };
-  }, [speechSupported, text, language]);
+  const language = langProp ?? ctxLang;
+  const speaking = activeSpeakerId === speakerId;
 
   function handleToggle() {
     if (!speechSupported || !text.trim()) return;
-
     if (speaking) {
-      window.speechSynthesis.cancel();
-      setSpeaking(false);
+      stop();
       return;
     }
-
-    window.speechSynthesis.cancel();
-    const utterance = new window.SpeechSynthesisUtterance(text);
-    utterance.lang = language === "hi" ? "hi-IN" : "en-IN";
-    utterance.rate = 0.96;
-    utterance.onend = () => setSpeaking(false);
-    utterance.onerror = () => setSpeaking(false);
-    setSpeaking(true);
-    window.speechSynthesis.speak(utterance);
+    speak(text, { id: speakerId, language });
   }
 
   const idleText = label ?? (language === "hi" ? "सुनें" : "Listen");
@@ -68,8 +52,10 @@ export function VoiceBriefingButton({
         speechSupported
           ? speaking
             ? stopText
-            : "Read plain-language summary aloud"
-          : "Voice playback unavailable in this browser"
+            : language === "hi"
+              ? "सरल हिंदी सारांश सुनें"
+              : "Read plain-language summary aloud"
+          : t.header.voiceUnavailable
       }
     >
       {speaking ? (
@@ -80,7 +66,7 @@ export function VoiceBriefingButton({
       ) : (
         <>
           <Volume2 size={13} aria-hidden="true" />
-          <span>{speechSupported ? idleText : "Voice N/A"}</span>
+          <span>{speechSupported ? idleText : t.header.voiceUnavailable}</span>
         </>
       )}
     </button>

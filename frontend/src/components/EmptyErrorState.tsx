@@ -1,4 +1,5 @@
 import { AlertTriangle, Info, Loader2, RefreshCw } from "lucide-react";
+import { useLanguage } from "../context/LanguageContext";
 
 interface ErrorBannerProps {
   title?: string;
@@ -9,18 +10,27 @@ interface ErrorBannerProps {
 }
 
 export function ErrorBanner({
-  title = "Action could not be completed",
+  title,
   message,
   code,
   requestId,
   onRetry,
 }: ErrorBannerProps) {
+  const { language, t } = useLanguage();
+  const resolvedTitle =
+    title ?? (language === "hi" ? "कार्रवाई पूरी नहीं हो सकी" : "Action could not be completed");
+
   return (
     <div className="banner banner-danger" role="alert" aria-live="assertive">
-      <AlertTriangle size={18} className="text-negative" aria-hidden="true" style={{ flexShrink: 0, marginTop: 2 }} />
+      <AlertTriangle
+        size={18}
+        className="text-negative"
+        aria-hidden="true"
+        style={{ flexShrink: 0, marginTop: 2 }}
+      />
       <div className="stack-sm" style={{ flex: 1 }}>
         <div className="split-row">
-          <strong>{title}</strong>
+          <strong>{resolvedTitle}</strong>
           {code ? <span className="badge badge-neutral mono">{code}</span> : null}
         </div>
         <div>{message}</div>
@@ -31,7 +41,7 @@ export function ErrorBanner({
           <div>
             <button type="button" className="btn btn-sm" onClick={onRetry}>
               <RefreshCw size={13} aria-hidden="true" />
-              Retry
+              {t.common.retry}
             </button>
           </div>
         ) : null}
@@ -40,11 +50,12 @@ export function ErrorBanner({
   );
 }
 
-export function LoadingPanel({ label = "Loading live backend data..." }: { label?: string }) {
+export function LoadingPanel({ label }: { label?: string }) {
+  const { t } = useLanguage();
   return (
     <div className="panel row-wrap" role="status" aria-live="polite">
       <Loader2 size={18} aria-hidden="true" />
-      <span>{label}</span>
+      <span>{label ?? t.common.loadingLive}</span>
     </div>
   );
 }

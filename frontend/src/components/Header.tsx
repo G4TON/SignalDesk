@@ -7,9 +7,13 @@ import {
   Radar,
   ShieldAlert,
   UserCheck,
+  Volume2,
+  VolumeX,
 } from "lucide-react";
+import { useLanguage } from "../context/LanguageContext";
+import { useVoice } from "../context/VoiceContext";
 import type { HealthResponse, ModelReliabilityResponse, UserPublic } from "../types/api";
-import { NAV_LABELS, type AppLanguage } from "../utils/beginnerGuide";
+import type { AppLanguage } from "../utils/beginnerGuide";
 
 export type ActiveSection = "SCANNER" | "SIGNALS" | "EVIDENCE";
 
@@ -24,10 +28,12 @@ interface HeaderProps {
   healthError: string | null;
   language?: AppLanguage;
   onChangeLanguage?: (lang: AppLanguage) => void;
+  onSpeakPage?: () => void;
 }
 
 /**
- * Sticky institutional header with drift guard status, language toggle, auth, and 3-section navigation.
+ * Sticky institutional header with global Voice Guide controls, full EN/Hindi switcher,
+ * drift guard alerts, authentication, and 3-section navigation.
  */
 export function Header({
   activeSection,
@@ -38,11 +44,55 @@ export function Header({
   health,
   reliability,
   healthError,
-  language = "en",
+  language: langProp,
   onChangeLanguage,
+  onSpeakPage,
 }: HeaderProps) {
+  const { language: ctxLang, setLanguage: ctxSetLanguage, t } = useLanguage();
+  const {
+    speechSupported,
+    autoVoiceEnabled,
+    setAutoVoiceEnabled,
+    hasHindiVoice,
+    speak,
+    stop,
+  } = useVoice();
+
+  const language = langProp ?? ctxLang;
+  const applyLanguage = onChangeLanguage ?? ctxSetLanguage;
   const signalsSuspended = Boolean(health?.signals_suspended || reliability?.signals_suspended);
-  const navCopy = NAV_LABELS[language];
+
+  function handleToggleAutoVoice() {
+    const next = !autoVoiceEnabled;
+    setAutoVoiceEnabled(next);
+    if (next) {
+      const guideKey =
+        activeSection === "SCANNER"
+          ? "scanner"
+          : activeSection === "SIGNALS"
+            ? "signals"
+            : "evidence";
+      const prefix =
+        language === "hi"
+          ? "आवाज़ गाइड चालू हो गया है। "
+          : "Voice guide enabled. ";
+      speak(prefix + t.header.tabGuides[guideKey], { id: "global-guide", language });
+    } else {
+      stop();
+    }
+  }
+
+  function handleSwitchLanguage(nextLang: AppLanguage) {
+    applyLanguage(nextLang);
+    if (autoVoiceEnabled) {
+      speak(
+        nextLang === "hi"
+          ? "पूरी वेबसाइट हिंदी में बदल दी गई है।"
+          : "Switched entire website to English.",
+        { id: "global-guide", language: nextLang },
+      );
+    }
+  }
 
   return (
     <header className="top-header">
@@ -61,37 +111,68 @@ export function Header({
           {healthError ? (
             <span className="badge badge-negative" role="status">
               <ShieldAlert size={12} aria-hidden="true" />
-              Backend Offline
+              {t.header.backendOffline}
             </span>
           ) : null}
 
           {signalsSuspended ? (
             <span className="badge badge-warning" role="status">
               <ShieldAlert size={12} aria-hidden="true" />
-              Signals Suspended (Drift Guard)
+              {t.header.signalsSuspended}
             </span>
           ) : null}
 
-          {onChangeLanguage ? (
-            <div className="lang-switch" role="group" aria-label="Language">
-              <button
-                type="button"
-                className={`lang-btn ${language === "en" ? "active" : ""}`}
-                aria-pressed={language === "en"}
-                onClick={() => onChangeLanguage("en")}
-              >
-                EN
-              </button>
-              <button
-                type="button"
-                className={`lang-btn ${language === "hi" ? "active" : ""}`}
-                aria-pressed={language === "hi"}
-                onClick={() => onChangeLanguage("hi")}
-              >
-                हिं
-              </button>
-            </div>
+          <button
+            type="button"
+            className={`btn btn-sm ${autoVoiceEnabled ? "btn-primary" : ""}`}
+            aria-pressed={autoVoiceEnabled}
+            onClick={handleToggleAutoVoice}
+            title={
+              language === "hi" && !hasHindiVoice && speechSupported
+                ? t.header.hindiVoiceHint
+                : undefined
+            }
+          >
+            {autoVoiceEnabled ? (
+              <Volume2 size={13} aria-hidden="true" />
+            ) : (
+              <VolumeX size={13} aria-hidden="true" />
+            )}
+            <span>
+              {autoVoiceEnabled ? t.header.voiceGuideOn : t.header.voiceGuideOff}
+            </span>
+          </button>
+
+          {onSpeakPage ? (
+            <button
+              type="button"
+              className="btn btn-sm"
+              onClick={onSpeakPage}
+              disabled={!speechSupported}
+            >
+              <Volume2 size={13} aria-hidden="true" />
+              <span>{t.header.speakPage}</span>
+            </button>
           ) : null}
+
+          <div className="lang-switch" role="group" aria-label={t.header.languageGroupLabel}>
+            <button
+              type="button"
+              className={`lang-btn ${language === "en" ? "active" : ""}`}
+              aria-pressed={language === "en"}
+              onClick={() => handleSwitchLanguage("en")}
+            >
+              EN
+            </button>
+            <button
+              type="button"
+              className={`lang-btn ${language === "hi" ? "active" : ""}`}
+              aria-pressed={language === "hi"}
+              onClick={() => handleSwitchLanguage("hi")}
+            >
+              हिंदी
+            </button>
+          </div>
 
           {user ? (
             <div className="row-wrap">
@@ -101,13 +182,13 @@ export function Header({
               </span>
               <button type="button" className="btn btn-sm" onClick={onLogout}>
                 <LogOut size={13} aria-hidden="true" />
-                Sign Out
+                {t.common.signOut}
               </button>
             </div>
           ) : (
             <button type="button" className="btn btn-sm" onClick={onOpenAuth}>
               <LogIn size={13} aria-hidden="true" />
-              Sign In / Register
+              {t.header.signInRegister}
             </button>
           )}
         </div>
@@ -124,7 +205,7 @@ export function Header({
           onClick={() => onSelectSection("SCANNER")}
         >
           <Radar size={15} aria-hidden="true" />
-          <span>{navCopy.scanner}</span>
+          <span>{t.header.tabs.scanner}</span>
         </button>
 
         <button
@@ -137,7 +218,7 @@ export function Header({
           onClick={() => onSelectSection("SIGNALS")}
         >
           <BarChart3 size={15} aria-hidden="true" />
-          <span>{navCopy.signals}</span>
+          <span>{t.header.tabs.signals}</span>
         </button>
 
         <button
@@ -150,7 +231,7 @@ export function Header({
           onClick={() => onSelectSection("EVIDENCE")}
         >
           <FileSearch size={15} aria-hidden="true" />
-          <span>{navCopy.evidence}</span>
+          <span>{t.header.tabs.evidence}</span>
         </button>
       </nav>
     </header>

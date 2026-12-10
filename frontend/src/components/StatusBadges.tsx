@@ -15,6 +15,7 @@ import {
   TrendingUp,
   XCircle,
 } from "lucide-react";
+import { useLanguage } from "../context/LanguageContext";
 import type {
   FactualStatus,
   FakeDisputeStatus,
@@ -24,195 +25,199 @@ import type {
 } from "../types/api";
 
 export function SignalStateBadge({ state }: { state: SignalState }) {
+  const { t } = useLanguage();
+  const label = t.badges.signalStates[state];
   switch (state) {
     case "BUY_CONDITION_MET":
       return (
-        <span className="badge badge-positive" aria-label={`Signal state: ${state}`}>
+        <span className="badge badge-positive" aria-label={label}>
           <TrendingUp size={13} aria-hidden="true" />
-          BUY_CONDITION_MET
+          {label}
         </span>
       );
     case "HOLD":
       return (
-        <span className="badge badge-info" aria-label={`Signal state: ${state}`}>
+        <span className="badge badge-info" aria-label={label}>
           <CheckCircle2 size={13} aria-hidden="true" />
-          HOLD
+          {label}
         </span>
       );
     case "WATCH":
       return (
-        <span className="badge badge-warning" aria-label={`Signal state: ${state}`}>
+        <span className="badge badge-warning" aria-label={label}>
           <Eye size={13} aria-hidden="true" />
-          WATCH
+          {label}
         </span>
       );
     case "EXIT_CONDITION_MET":
       return (
-        <span className="badge badge-negative" aria-label={`Signal state: ${state}`}>
+        <span className="badge badge-negative" aria-label={label}>
           <AlertOctagon size={13} aria-hidden="true" />
-          EXIT_CONDITION_MET
+          {label}
         </span>
       );
     case "RECHECK_REQUIRED":
       return (
-        <span className="badge badge-warning" aria-label={`Signal state: ${state}`}>
+        <span className="badge badge-warning" aria-label={label}>
           <RefreshCw size={13} aria-hidden="true" />
-          RECHECK_REQUIRED
+          {label}
         </span>
       );
     case "WAIT":
       return (
-        <span className="badge badge-warning" aria-label={`Signal state: ${state}`}>
+        <span className="badge badge-warning" aria-label={label}>
           <PauseCircle size={13} aria-hidden="true" />
-          WAIT
+          {label}
         </span>
       );
     case "EXPIRED":
       return (
-        <span className="badge badge-neutral" aria-label={`Signal state: ${state}`}>
+        <span className="badge badge-neutral" aria-label={label}>
           <Clock size={13} aria-hidden="true" />
-          EXPIRED
+          {label}
         </span>
       );
     case "CLOSED":
       return (
-        <span className="badge badge-neutral" aria-label={`Signal state: ${state}`}>
+        <span className="badge badge-neutral" aria-label={label}>
           <Lock size={13} aria-hidden="true" />
-          CLOSED
+          {label}
         </span>
       );
     case "NO_SIGNAL":
     default:
       return (
-        <span className="badge badge-neutral" aria-label={`Signal state: ${state}`}>
+        <span className="badge badge-neutral" aria-label={label}>
           <HelpCircle size={13} aria-hidden="true" />
-          NO_SIGNAL
+          {label}
         </span>
       );
   }
 }
 
 export function FactualStatusBadge({ status }: { status: FactualStatus }) {
+  const { t } = useLanguage();
+  const label = t.badges.factualStatuses[status];
   switch (status) {
     case "VERIFIED":
       return (
-        <span className="badge badge-positive" title="Factual status: Independently verified">
+        <span className="badge badge-positive" title={label}>
           <CheckCircle2 size={12} aria-hidden="true" />
-          Factual: VERIFIED
+          {label}
         </span>
       );
     case "CONTRADICTED":
       return (
-        <span className="badge badge-negative" title="Factual status: Contradicted by evidence">
+        <span className="badge badge-negative" title={label}>
           <XCircle size={12} aria-hidden="true" />
-          Factual: CONTRADICTED
+          {label}
         </span>
       );
     case "USER_CONFIRMED":
       return (
-        <span
-          className="badge badge-scenario"
-          title="Factual status: User-confirmed only (not independently verified)"
-        >
+        <span className="badge badge-scenario" title={label}>
           <Sparkles size={12} aria-hidden="true" />
-          Factual: USER_CONFIRMED (Not Indep. Verified)
+          {label}
         </span>
       );
     case "UNVERIFIED":
     default:
       return (
-        <span className="badge badge-warning" title="Factual status: Unverified">
+        <span className="badge badge-warning" title={label}>
           <HelpCircle size={12} aria-hidden="true" />
-          Factual: UNVERIFIED
+          {label}
         </span>
       );
   }
 }
 
 export function FakeDisputeBadge({ status }: { status: FakeDisputeStatus }) {
+  const { t } = useLanguage();
+  const label = t.badges.fakeStatuses[status];
   switch (status) {
     case "CONFIRMED_FALSE":
       return (
-        <span className="badge badge-negative" title="Fake/Dispute status: Confirmed false">
+        <span className="badge badge-negative" title={label}>
           <AlertOctagon size={12} aria-hidden="true" />
-          Fake/Dispute: CONFIRMED_FALSE
+          {label}
         </span>
       );
     case "OFFICIALLY_DENIED":
       return (
-        <span
-          className="badge badge-warning"
-          title="Fake/Dispute status: Officially denied (denial alone is not conclusive proof)"
-        >
+        <span className="badge badge-warning" title={label}>
           <AlertTriangle size={12} aria-hidden="true" />
-          Fake/Dispute: OFFICIALLY_DENIED
+          {label}
         </span>
       );
     case "DISPUTED":
       return (
-        <span className="badge badge-warning" title="Fake/Dispute status: Disputed">
+        <span className="badge badge-warning" title={label}>
           <AlertTriangle size={12} aria-hidden="true" />
-          Fake/Dispute: DISPUTED
+          {label}
         </span>
       );
     case "NONE":
     default:
       return (
-        <span className="badge badge-neutral" title="Fake/Dispute status: None">
+        <span className="badge badge-neutral" title={label}>
           <CheckCircle2 size={12} aria-hidden="true" />
-          Fake/Dispute: NONE
+          {label}
         </span>
       );
   }
 }
 
 export function SecurityStatusBadge({ status }: { status: SecurityStatus }) {
+  const { t } = useLanguage();
+  const label = t.badges.securityStatuses[status];
   switch (status) {
     case "CLEAN":
       return (
-        <span className="badge badge-positive" title="Security status: Clean">
+        <span className="badge badge-positive" title={label}>
           <ShieldCheck size={12} aria-hidden="true" />
-          Security: CLEAN
+          {label}
         </span>
       );
     case "INJECTION_DETECTED":
       return (
-        <span className="badge badge-warning" title="Security status: Prompt injection detected and stripped">
+        <span className="badge badge-warning" title={label}>
           <ShieldAlert size={12} aria-hidden="true" />
-          Security: INJECTION_DETECTED
+          {label}
         </span>
       );
     case "QUARANTINED":
       return (
-        <span className="badge badge-negative" title="Security status: Quarantined">
+        <span className="badge badge-negative" title={label}>
           <ShieldAlert size={12} aria-hidden="true" />
-          Security: QUARANTINED
+          {label}
         </span>
       );
     case "BLOCKED":
     default:
       return (
-        <span className="badge badge-negative" title="Security status: Blocked">
+        <span className="badge badge-negative" title={label}>
           <Ban size={12} aria-hidden="true" />
-          Security: BLOCKED
+          {label}
         </span>
       );
   }
 }
 
 export function RunScopeBadge({ scope }: { scope: RunScope }) {
+  const { t } = useLanguage();
+  const label = t.badges.scopes[scope];
   if (scope === "SCENARIO") {
     return (
-      <span className="badge badge-scenario" aria-label="Scope: Hypothetical Scenario">
+      <span className="badge badge-scenario" aria-label={label}>
         <Sparkles size={12} aria-hidden="true" />
-        SCENARIO (HYPOTHETICAL)
+        {label}
       </span>
     );
   }
   return (
-    <span className="badge badge-info" aria-label="Scope: Protected Baseline">
+    <span className="badge badge-info" aria-label={label}>
       <ShieldCheck size={12} aria-hidden="true" />
-      BASELINE (VERIFIED)
+      {label}
     </span>
   );
 }

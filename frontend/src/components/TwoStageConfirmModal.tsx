@@ -1,12 +1,16 @@
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { AlertOctagon, ExternalLink, ShieldAlert, X } from "lucide-react";
 import { ApiError } from "../api/client";
 import { api } from "../api/endpoints";
+import { useLanguage } from "../context/LanguageContext";
+import { useVoice } from "../context/VoiceContext";
+import { useDialogFocusTrap } from "../hooks/useDialogFocusTrap";
 import type { ConfirmCompleteResponse, ConfirmPrepareResponse } from "../types/api";
 import { formatTimestampIst } from "../utils/format";
 import { sanitizeDisplayText, sanitizeSafeUrl } from "../utils/security";
 import { ErrorBanner, LoadingPanel } from "./EmptyErrorState";
 import { FactualStatusBadge, FakeDisputeBadge } from "./StatusBadges";
+import { VoiceBriefingButton } from "./VoiceBriefingButton";
 
 interface TwoStageConfirmModalProps {
   claimId: string;
@@ -19,6 +23,10 @@ export function TwoStageConfirmModal({
   onClose,
   onCompleted,
 }: TwoStageConfirmModalProps) {
+  const { language, t } = useLanguage();
+  const { autoVoiceEnabled, speak } = useVoice();
+  const dialogRef = useRef<HTMLDivElement>(null);
+
   const [stage, setStage] = useState<1 | 2>(1);
   const [prep, setPrep] = useState<ConfirmPrepareResponse | null>(null);
   const [loading, setLoading] = useState(true);
@@ -27,6 +35,8 @@ export function TwoStageConfirmModal({
   const [explicitAck, setExplicitAck] = useState(false);
   const [userConfidence, setUserConfidence] = useState(0.5);
 
+  useDialogFocusTrap(dialogRef, onClose);
+
   async function loadStage1() {
     setLoading(true);
     setError(null);
@@ -34,12 +44,19 @@ export function TwoStageConfirmModal({
       const res = await api.confirmPrepare(claimId);
       setPrep(res);
       setStage(1);
-    } catch (err) {
-      if (err instanceof ApiError) {
-        setError({ message: err.message, code: err.code });
-      } else {
-        setError({ message: "Unable to initiate confirmation workflow." });
+      if (autoVoiceEnabled) {
+        speak(
+          `${t.twoStage.stage1Title}. ${sanitizeDisplayText(res.contradiction_or_falsity_reason)} ${sanitizeDisplayText(res.original_claim_text)}`,
+          { id: "two-stage-1", language, priority: "assertive" },
+        );
       }
+    } catch (err) {
+      const msg = err instanceof ApiError ? err.message : t.twoStage.prepFailTitle;
+      setError({
+        message: msg,
+        code: err instanceof ApiError ? err.code : undefined,
+      });
+      if (autoVoiceEnabled) speak(msg, { id: "two-stage-err", language, priority: "assertive" });
     } finally {
       setLoading(false);
     }
@@ -48,14 +65,6 @@ export function TwoStageConfirmModal({
   useEffect(() => {
     void loadStage1();
   }, [claimId]);
-
-  useEffect(() => {
-    const onKeyDown = (e: KeyboardEvent) => {
-      if (e.key === "Escape") onClose();
-    };
-    window.addEventListener("keydown", onKeyDown);
-    return () => window.removeEventListener("keydown", onKeyDown);
-  }, [onClose]);
 
   async function handleComplete(proceedHypothetically: boolean) {
     if (!prep) return;
@@ -71,15 +80,22 @@ export function TwoStageConfirmModal({
       });
       onCompleted(res);
     } catch (err) {
-      if (err instanceof ApiError) {
-        setError({ message: err.message, code: err.code });
-      } else {
-        setError({ message: "Confirmation could not be verified by backend." });
-      }
+      const msg = err instanceof ApiError ? err.message : t.twoStage.rejectedTitle;
+      setError({
+        message: msg,
+        code: err instanceof ApiError ? err.code : undefined,
+      });
+      if (autoVoiceEnabled) speak(msg, { id: "two-stage-rej", language, priority: "assertive" });
     } finally {
       setSubmitting(false);
     }
   }
+
+  const spokenSummary = prep
+    ? stage === 1
+      ? `${t.twoStage.stage1Title}. ${t.twoStage.warningContradicted}: ${sanitizeDisplayText(prep.contradiction_or_falsity_reason)}. ${t.twoStage.originalClaim}: ${sanitizeDisplayText(prep.original_claim_text)}`
+      : `${t.twoStage.stage2Title}. ${t.twoStage.finalWarningTitle}: ${t.twoStage.ackText}`
+    : "";
 
   return (
     <div
@@ -88,31 +104,32 @@ export function TwoStageConfirmModal({
       aria-modal="true"
       aria-labelledby="two-stage-title"
     >
-      <div className="modal-dialog">
+      <div ref={dialogRef} className="modal-dialog">
         <div className="split-row">
           <div className="row-wrap">
             <AlertOctagon size={20} className="text-negative" aria-hidden="true" />
             <h2 id="two-stage-title" className="section-title">
-              {stage === 1
-                ? "Stage 1 Warning — Contradicted or Disputed Claim"
-                : "Stage 2 Final Confirmation — Hypothetical Scenario Only"}
+              {stage === 1 ? t.twoStage.stage1Title : t.twoStage.stage2Title}
             </h2>
           </div>
-          <button
-            type="button"
-            className="btn btn-sm"
-            onClick={onClose}
-            aria-label="Close confirmation dialog"
-          >
-            <X size={14} aria-hidden="true" />
-          </button>
+          <div className="row-wrap">
+            {spokenSummary ? <VoiceBriefingButton text={spokenSummary} language={language} /> : null}
+            <button
+              type="button"
+              className="btn btn-sm"
+              onClick={onClose}
+              aria-label={t.twoStage.closeLabel}
+            >
+              <X size={14} aria-hidden="true" />
+            </button>
+          </div>
         </div>
 
         {loading ? (
-          <LoadingPanel label="Fetching fresh backend evidence and single-use challenge..." />
+          <LoadingPanel label={t.twoStage.loadingStage1} />
         ) : error && !prep ? (
           <ErrorBanner
-            title="Confirmation Preparation Failed"
+            title={t.twoStage.prepFailTitle}
             message={error.message}
             code={error.code}
             onRetry={loadStage1}
@@ -121,7 +138,7 @@ export function TwoStageConfirmModal({
           <>
             {error ? (
               <ErrorBanner
-                title="Backend Rejected Confirmation"
+                title={t.twoStage.rejectedTitle}
                 message={error.message}
                 code={error.code}
                 onRetry={loadStage1}
@@ -132,17 +149,15 @@ export function TwoStageConfirmModal({
               <FactualStatusBadge status={prep.factual_status} />
               <FakeDisputeBadge status={prep.fake_dispute_status} />
               <span className="badge badge-neutral mono">
-                Evidence v{prep.evidence_version}
+                {t.twoStage.evidenceVerPrefix}
+                {prep.evidence_version}
               </span>
             </div>
 
             {prep.fake_dispute_status === "OFFICIALLY_DENIED" ? (
               <div className="banner banner-warning small">
                 <ShieldAlert size={16} className="text-warning" aria-hidden="true" />
-                <span>
-                  Note: An official company denial is recorded, which by itself does not
-                  automatically establish conclusive falsity unless independent evidence proves it.
-                </span>
+                <span>{t.twoStage.officialDenialNote}</span>
               </div>
             ) : null}
 
@@ -150,7 +165,7 @@ export function TwoStageConfirmModal({
               <div className="stack-md">
                 <div className="banner banner-danger">
                   <div className="stack-sm">
-                    <strong>Warning: Contradicted / Disputed Information</strong>
+                    <strong>{t.twoStage.warningContradicted}</strong>
                     <div className="small">
                       {sanitizeDisplayText(prep.contradiction_or_falsity_reason)}
                     </div>
@@ -159,16 +174,16 @@ export function TwoStageConfirmModal({
                 </div>
 
                 <div className="panel-elevated stack-sm">
-                  <div className="small muted">Original Claim</div>
+                  <div className="small muted">{t.twoStage.originalClaim}</div>
                   <div>{sanitizeDisplayText(prep.original_claim_text)}</div>
                 </div>
 
                 <div className="stack-sm">
                   <strong className="small">
-                    Supporting / Contradicting Evidence ({prep.original_evidence.length})
+                    {t.twoStage.evidenceCountPrefix} ({prep.original_evidence.length})
                   </strong>
                   {prep.original_evidence.length === 0 ? (
-                    <div className="small muted">No attached evidence passages found.</div>
+                    <div className="small muted">{t.twoStage.noPassages}</div>
                   ) : (
                     prep.original_evidence.map((ev) => {
                       const safeHref = sanitizeSafeUrl(ev.source_url);
@@ -180,13 +195,16 @@ export function TwoStageConfirmModal({
                           </div>
                           <div>&ldquo;{sanitizeDisplayText(ev.exact_passage)}&rdquo;</div>
                           <div className="split-row muted">
-                            <span>Published: {formatTimestampIst(ev.published_at)}</span>
+                            <span>
+                              {t.twoStage.publishedPrefix} {formatTimestampIst(ev.published_at)}
+                            </span>
                             {safeHref ? (
                               <a href={safeHref} target="_blank" rel="noopener noreferrer">
-                                Original Evidence <ExternalLink size={11} aria-hidden="true" />
+                                {t.twoStage.origEvidenceLink}{" "}
+                                <ExternalLink size={11} aria-hidden="true" />
                               </a>
                             ) : (
-                              <span>Source URL unavailable or unsafe</span>
+                              <span>{t.twoStage.unsafeUrl}</span>
                             )}
                           </div>
                         </div>
@@ -196,7 +214,7 @@ export function TwoStageConfirmModal({
                 </div>
 
                 <div className="small muted mono">
-                  Challenge expires: {formatTimestampIst(prep.challenge_expires_at)}
+                  {t.twoStage.expiresPrefix} {formatTimestampIst(prep.challenge_expires_at)}
                 </div>
 
                 <div className="split-row">
@@ -206,7 +224,7 @@ export function TwoStageConfirmModal({
                     disabled={submitting}
                     onClick={() => void handleComplete(false)}
                   >
-                    Don&apos;t use this information
+                    {t.twoStage.dontUseBtn}
                   </button>
                   <button
                     type="button"
@@ -216,9 +234,16 @@ export function TwoStageConfirmModal({
                       setError(null);
                       setExplicitAck(false);
                       setStage(2);
+                      if (autoVoiceEnabled) {
+                        speak(`${t.twoStage.stage2Title}. ${t.twoStage.ackText}`, {
+                          id: "two-stage-2",
+                          language,
+                          priority: "assertive",
+                        });
+                      }
                     }}
                   >
-                    Continue anyway as a hypothetical
+                    {t.twoStage.continueBtn}
                   </button>
                 </div>
               </div>
@@ -226,20 +251,16 @@ export function TwoStageConfirmModal({
               <div className="stack-md">
                 <div className="banner banner-danger">
                   <div className="stack-sm">
-                    <strong>Final Warning — Explicit Acknowledgement Required</strong>
+                    <strong>{t.twoStage.finalWarningTitle}</strong>
                     <p className="small" style={{ margin: 0 }}>
-                      This claim has been contradicted or identified as false/disputed (
-                      {prep.factual_status} / {prep.fake_dispute_status}). It will NEVER enter
-                      protected Baseline forecasts or scanner rankings, and can ONLY be explored
-                      hypothetically inside an isolated Scenario.
+                      ({prep.factual_status} / {prep.fake_dispute_status}) — {t.twoStage.ackText}
                     </p>
                   </div>
                 </div>
 
                 <div className="field">
                   <label htmlFor="stage2-confidence">
-                    Your Hypothetical Confidence Weight ({Math.round(userConfidence * 100)}%) —
-                    tracked separately from independent evidence confidence
+                    {t.twoStage.confWeightPrefix} ({Math.round(userConfidence * 100)}%)
                   </label>
                   <input
                     id="stage2-confidence"
@@ -247,6 +268,7 @@ export function TwoStageConfirmModal({
                     min="0"
                     max="1"
                     step="0.05"
+                    aria-valuetext={`${Math.round(userConfidence * 100)}%`}
                     value={userConfidence}
                     onChange={(e) => setUserConfidence(Number(e.target.value))}
                   />
@@ -258,11 +280,7 @@ export function TwoStageConfirmModal({
                     checked={explicitAck}
                     onChange={(e) => setExplicitAck(e.target.checked)}
                   />
-                  <span className="small">
-                    I explicitly acknowledge that this information has been contradicted or
-                    identified as false/disputed, and I am requesting authorization from the
-                    backend solely for isolated hypothetical Scenario testing.
-                  </span>
+                  <span className="small">{t.twoStage.ackText}</span>
                 </label>
 
                 <div className="split-row">
@@ -272,7 +290,7 @@ export function TwoStageConfirmModal({
                     disabled={submitting}
                     onClick={() => setStage(1)}
                   >
-                    Back to Evidence
+                    {t.twoStage.backBtn}
                   </button>
                   <div className="row-wrap">
                     <button
@@ -281,7 +299,7 @@ export function TwoStageConfirmModal({
                       disabled={submitting}
                       onClick={() => void handleComplete(false)}
                     >
-                      Discard Instead
+                      {t.twoStage.discardBtn}
                     </button>
                     <button
                       type="button"
@@ -289,9 +307,7 @@ export function TwoStageConfirmModal({
                       disabled={submitting || !explicitAck}
                       onClick={() => void handleComplete(true)}
                     >
-                      {submitting
-                        ? "Verifying with Backend..."
-                        : "Confirm Second Stage & Authorize Hypothetical Use"}
+                      {submitting ? t.twoStage.verifyingBtn : t.twoStage.authorizeBtn}
                     </button>
                   </div>
                 </div>

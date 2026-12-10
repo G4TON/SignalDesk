@@ -7,17 +7,21 @@ import { Header, type ActiveSection } from "./components/Header";
 import { SectionEvidence } from "./components/SectionEvidence";
 import { SectionScanner } from "./components/SectionScanner";
 import { SectionSignals } from "./components/SectionSignals";
+import { LanguageProvider, useLanguage } from "./context/LanguageContext";
+import { VoiceProvider, useVoice } from "./context/VoiceContext";
 import type {
   HealthResponse,
   InstrumentOut,
   ModelReliabilityResponse,
   UserPublic,
 } from "./types/api";
-import { NAV_LABELS, type AppLanguage } from "./utils/beginnerGuide";
+import { NAV_LABELS } from "./utils/beginnerGuide";
 
-export function App() {
+function AppContent() {
+  const { language, setLanguage, t } = useLanguage();
+  const { autoVoiceEnabled, liveAnnouncement, livePriority, speak } = useVoice();
+
   const [activeSection, setActiveSection] = useState<ActiveSection>("SCANNER");
-  const [language, setLanguage] = useState<AppLanguage>("en");
   const [instruments, setInstruments] = useState<InstrumentOut[]>([]);
   const [selectedInstrumentId, setSelectedInstrumentId] = useState<string>("");
 
@@ -44,10 +48,12 @@ export function App() {
       setBootstrapError(
         err instanceof ApiError
           ? err.message
-          : "SignalDesk AI backend is unreachable. Start the FastAPI server and retry.",
+          : language === "hi"
+            ? "SignalDesk AI बैकएंड से संपर्क नहीं हो पा रहा। कृपया सर्वर जांचें।"
+            : "SignalDesk AI backend is unreachable. Start the FastAPI server and retry.",
       );
     }
-  }, []);
+  }, [language]);
 
   useEffect(() => {
     setUnauthorizedHandler(() => {
@@ -78,25 +84,42 @@ export function App() {
     }
   }
 
+  function speakSectionGuide(section: ActiveSection) {
+    const key =
+      section === "SCANNER" ? "scanner" : section === "SIGNALS" ? "signals" : "evidence";
+    speak(t.header.tabGuides[key], { id: "page-guide", language });
+  }
+
+  function handleSelectSection(section: ActiveSection) {
+    setActiveSection(section);
+    if (autoVoiceEnabled) {
+      speakSectionGuide(section);
+    }
+  }
+
   function handleInspectSignals(instrumentId: string) {
     setSelectedInstrumentId(instrumentId);
-    setActiveSection("SIGNALS");
+    handleSelectSection("SIGNALS");
   }
 
   function handleInspectEvidence(instrumentId: string) {
     setSelectedInstrumentId(instrumentId);
-    setActiveSection("EVIDENCE");
+    handleSelectSection("EVIDENCE");
   }
 
   return (
     <div className="app-shell">
       <a href="#main-content" className="skip-link">
-        Skip to main content
+        {t.header.skipToMain}
       </a>
+
+      <div className="sr-only" aria-live={livePriority} aria-atomic="true">
+        {liveAnnouncement}
+      </div>
 
       <Header
         activeSection={activeSection}
-        onSelectSection={setActiveSection}
+        onSelectSection={handleSelectSection}
         user={user}
         onOpenAuth={() => setShowAuthModal(true)}
         onLogout={() => void handleLogout()}
@@ -105,12 +128,13 @@ export function App() {
         healthError={bootstrapError}
         language={language}
         onChangeLanguage={setLanguage}
+        onSpeakPage={() => speakSectionGuide(activeSection)}
       />
 
       <main id="main-content" className="main-content" tabIndex={-1}>
         {bootstrapError ? (
           <ErrorBanner
-            title="Backend Connection Unavailable"
+            title={language === "hi" ? "बैकएंड कनेक्शन उपलब्ध नहीं" : "Backend Connection Unavailable"}
             message={bootstrapError}
             onRetry={() => void loadBootstrap()}
           />
@@ -173,6 +197,16 @@ export function App() {
         />
       ) : null}
     </div>
+  );
+}
+
+export function App() {
+  return (
+    <LanguageProvider>
+      <VoiceProvider>
+        <AppContent />
+      </VoiceProvider>
+    </LanguageProvider>
   );
 }
 

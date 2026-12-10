@@ -1,4 +1,5 @@
 import { Bot } from "lucide-react";
+import { useLanguage } from "../../context/LanguageContext";
 import type { ForecastOut } from "../../types/api";
 import { buildDebateVoiceBrief, type AppLanguage } from "../../utils/beginnerGuide";
 import { formatSignedPct } from "../../utils/format";
@@ -23,14 +24,19 @@ export function DebatePanel({
   baselineForecast,
   loading,
   onRefreshDebate,
-  language = "en",
+  language: langProp,
 }: DebatePanelProps) {
+  const { language: ctxLang, t } = useLanguage();
+  const language = langProp ?? ctxLang;
+
   return (
     <div className="panel stack-md">
       <div className="split-row">
         <div className="row-wrap">
           <Bot size={18} aria-hidden="true" />
-          <h3 className="card-title">4-Agent Research Debate ({instrumentId})</h3>
+          <h3 className="card-title">
+            {t.debate.heading} ({instrumentId})
+          </h3>
         </div>
         <div className="row-wrap">
           {baselineForecast ? (
@@ -45,23 +51,20 @@ export function DebatePanel({
             disabled={loading || !instrumentId}
             onClick={onRefreshDebate}
           >
-            {loading ? "Running..." : "Run / Refresh Debate"}
+            {loading ? t.debate.running : t.debate.runRefresh}
           </button>
         </div>
       </div>
 
       {!baselineForecast ? (
-        <EmptyStatePanel
-          title="No debate generated yet"
-          description="Click Run / Refresh Debate to see Bull, Bear, Risk, and Judge arguments."
-        />
+        <EmptyStatePanel title={t.debate.emptyTitle} description={t.debate.emptyDesc} />
       ) : (
         <div className="stack-md">
           <div className="panel-elevated stack-sm small">
             <div className="row-wrap">
               <RunScopeBadge scope={baselineForecast.run_scope} />
               <span className="badge badge-neutral mono">
-                {baselineForecast.forecast_horizon} · Est. Net{" "}
+                {baselineForecast.forecast_horizon} · {t.debate.estNetLabel}{" "}
                 {formatSignedPct(baselineForecast.expected_return)}
               </span>
             </div>
@@ -83,9 +86,11 @@ export function DebatePanel({
                             : "badge-info"
                     }`}
                   >
-                    {msg.authorized_role} AGENT
+                    {t.debate.roles[msg.authorized_role]}
                   </span>
-                  <span className="small muted mono">{msg.evidence_ids.length} source(s)</span>
+                  <span className="small muted mono">
+                    {msg.evidence_ids.length} {t.debate.sourcesUnit}
+                  </span>
                 </div>
                 <div className="small">{sanitizeDisplayText(msg.summary)}</div>
                 <ul className="small muted" style={{ margin: 0, paddingLeft: 18 }}>

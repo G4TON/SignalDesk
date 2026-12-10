@@ -1,7 +1,10 @@
-import { useEffect, useState, type FormEvent } from "react";
+import { useEffect, useRef, useState, type FormEvent } from "react";
 import { X } from "lucide-react";
 import { ApiError, setStoredToken } from "../api/client";
 import { api } from "../api/endpoints";
+import { useLanguage } from "../context/LanguageContext";
+import { useVoice } from "../context/VoiceContext";
+import { useDialogFocusTrap } from "../hooks/useDialogFocusTrap";
 import type { UserPublic } from "../types/api";
 import { ErrorBanner } from "./EmptyErrorState";
 
@@ -11,9 +14,14 @@ interface AuthModalProps {
 }
 
 /**
- * Accessible sign-in and account registration modal backed by JWT authentication.
+ * Accessible sign-in and account registration modal with focus trapping,
+ * full EN/HI localization, and voice-guide announcement.
  */
 export function AuthModal({ onClose, onAuthenticated }: AuthModalProps) {
+  const { language, t } = useLanguage();
+  const { autoVoiceEnabled, speak } = useVoice();
+  const dialogRef = useRef<HTMLDivElement>(null);
+
   const [mode, setMode] = useState<"login" | "register">("login");
   const [email, setEmail] = useState("");
   const [password, setPassword] = useState("");
@@ -21,13 +29,13 @@ export function AuthModal({ onClose, onAuthenticated }: AuthModalProps) {
   const [submitting, setSubmitting] = useState(false);
   const [error, setError] = useState<string | null>(null);
 
+  useDialogFocusTrap(dialogRef, onClose);
+
   useEffect(() => {
-    const onKeyDown = (e: KeyboardEvent) => {
-      if (e.key === "Escape") onClose();
-    };
-    window.addEventListener("keydown", onKeyDown);
-    return () => window.removeEventListener("keydown", onKeyDown);
-  }, [onClose]);
+    if (autoVoiceEnabled) {
+      speak(`${t.auth.signInTitle}. ${t.auth.helperText}`, { id: "auth-modal", language });
+    }
+  }, [autoVoiceEnabled, language, speak, t.auth.helperText, t.auth.signInTitle]);
 
   async function handleSubmit(e: FormEvent) {
     e.preventDefault();
@@ -43,14 +51,20 @@ export function AuthModal({ onClose, onAuthenticated }: AuthModalProps) {
               full_name: fullName.trim(),
             });
       setStoredToken(res.access_token);
+      if (autoVoiceEnabled) {
+        speak(
+          language === "hi"
+            ? `${res.user.full_name} के रूप में साइन इन सफल हुआ।`
+            : `Signed in as ${res.user.full_name}.`,
+          { id: "auth-ok", language },
+        );
+      }
       onAuthenticated(res.user);
       onClose();
     } catch (err) {
-      if (err instanceof ApiError) {
-        setError(err.message);
-      } else {
-        setError("Authentication failed.");
-      }
+      const msg = err instanceof ApiError ? err.message : t.auth.failedFallback;
+      setError(msg);
+      if (autoVoiceEnabled) speak(msg, { id: "auth-err", language, priority: "assertive" });
     } finally {
       setSubmitting(false);
     }
@@ -63,24 +77,23 @@ export function AuthModal({ onClose, onAuthenticated }: AuthModalProps) {
       aria-modal="true"
       aria-labelledby="auth-modal-title"
     >
-      <div className="modal-dialog" style={{ maxWidth: 440 }}>
+      <div ref={dialogRef} className="modal-dialog" style={{ maxWidth: 440 }}>
         <div className="split-row">
           <h2 id="auth-modal-title" className="section-title">
-            {mode === "login" ? "Sign In to SignalDesk AI" : "Create Account"}
+            {mode === "login" ? t.auth.signInTitle : t.auth.registerTitle}
           </h2>
           <button
             type="button"
             className="btn btn-sm"
             onClick={onClose}
-            aria-label="Close authentication modal"
+            aria-label={t.auth.closeLabel}
           >
             <X size={14} aria-hidden="true" />
           </button>
         </div>
 
         <p className="small muted" style={{ margin: 0 }}>
-          Sign in to submit claims, run isolated what-if scenarios, complete two-stage
-          confirmations, and practice paper trading.
+          {t.auth.helperText}
         </p>
 
         <div className="row-wrap">
@@ -92,7 +105,7 @@ export function AuthModal({ onClose, onAuthenticated }: AuthModalProps) {
               setError(null);
             }}
           >
-            Sign In
+            {t.common.signIn}
           </button>
           <button
             type="button"
@@ -102,16 +115,16 @@ export function AuthModal({ onClose, onAuthenticated }: AuthModalProps) {
               setError(null);
             }}
           >
-            Register
+            {t.common.register}
           </button>
         </div>
 
-        {error ? <ErrorBanner title="Authentication Error" message={error} /> : null}
+        {error ? <ErrorBanner title={t.auth.errorTitle} message={error} /> : null}
 
         <form className="stack-md" onSubmit={handleSubmit}>
           {mode === "register" ? (
             <div className="field">
-              <label htmlFor="auth-full-name">Full Name</label>
+              <label htmlFor="auth-full-name">{t.auth.fullNameLabel}</label>
               <input
                 id="auth-full-name"
                 className="input"
@@ -128,13 +141,13 @@ export function AuthModal({ onClose, onAuthenticated }: AuthModalProps) {
           ) : null}
 
           <div className="field">
-            <label htmlFor="auth-email">Email</label>
+            <label htmlFor="auth-email">{t.auth.emailLabel}</label>
             <input
               id="auth-email"
               className="input"
               type="email"
               autoComplete="email"
-              autoFocus
+              data-autofocus="true"
               required
               minLength={5}
               maxLength={254}
@@ -145,7 +158,7 @@ export function AuthModal({ onClose, onAuthenticated }: AuthModalProps) {
           </div>
 
           <div className="field">
-            <label htmlFor="auth-password">Password (min 8 characters)</label>
+            <label htmlFor="auth-password">{t.auth.passwordLabel}</label>
             <input
               id="auth-password"
               className="input"
@@ -161,14 +174,14 @@ export function AuthModal({ onClose, onAuthenticated }: AuthModalProps) {
 
           <div className="split-row">
             <button type="button" className="btn" onClick={onClose}>
-              Cancel
+              {t.common.cancel}
             </button>
             <button type="submit" className="btn btn-primary" disabled={submitting}>
               {submitting
-                ? "Please wait..."
+                ? t.common.pleaseWait
                 : mode === "login"
-                  ? "Sign In"
-                  : "Create Account"}
+                  ? t.common.signIn
+                  : t.auth.createAccountBtn}
             </button>
           </div>
         </form>

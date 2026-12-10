@@ -1,6 +1,7 @@
 import { useEffect, useState, type FormEvent } from "react";
 import { ApiError } from "../../api/client";
 import { api } from "../../api/endpoints";
+import { useLanguage } from "../../context/LanguageContext";
 import type { ForecastOut, SignalOut, SignalState } from "../../types/api";
 import { sanitizeDisplayText } from "../../utils/security";
 import { ErrorBanner } from "../EmptyErrorState";
@@ -44,6 +45,7 @@ export function SignalRulesAccordion({
   forecast,
   onTransitioned,
 }: SignalRulesAccordionProps) {
+  const { t } = useLanguage();
   const nextStates = ALLOWED_TRANSITIONS[signal.state];
   const [targetState, setTargetState] = useState<SignalState>(nextStates[0] ?? "WATCH");
   const [reason, setReason] = useState("");
@@ -67,7 +69,7 @@ export function SignalRulesAccordion({
       setReason("");
       onTransitioned(updated);
     } catch (err) {
-      setError(err instanceof ApiError ? err.message : "Signal state transition rejected.");
+      setError(err instanceof ApiError ? err.message : t.rules.rejectedTitle);
     } finally {
       setSubmitting(false);
     }
@@ -76,32 +78,32 @@ export function SignalRulesAccordion({
   return (
     <details className="accordion">
       <summary>
-        <span>Signal Rules, Invalidation &amp; State Transition</span>
-        <span className="small muted">Expand</span>
+        <span>{t.rules.heading}</span>
+        <span className="small muted">{t.common.expand}</span>
       </summary>
       <div className="accordion-body stack-md small">
         <div>
-          <strong>Entry Rule:</strong>{" "}
+          <strong>{t.rules.entryRule}</strong>{" "}
           <span className="muted">{sanitizeDisplayText(signal.entry_conditions)}</span>
         </div>
         <div>
-          <strong>Exit / Invalidation:</strong>{" "}
+          <strong>{t.rules.exitInvalidation}</strong>{" "}
           <span className="muted">{sanitizeDisplayText(signal.thesis_invalidation)}</span>
         </div>
         {forecast ? (
           <div>
-            <strong>Plain-Language Summary:</strong>{" "}
+            <strong>{t.rules.plainSummary}</strong>{" "}
             <span className="muted">{sanitizeDisplayText(forecast.simple_explanation)}</span>
           </div>
         ) : null}
 
-        {error ? <ErrorBanner title="Transition Rejected" message={error} /> : null}
+        {error ? <ErrorBanner title={t.rules.rejectedTitle} message={error} /> : null}
 
         {nextStates.length > 0 ? (
           <form className="stack-sm" onSubmit={handleTransition}>
             <div className="grid-2">
               <div className="field">
-                <label htmlFor="sig-target-state">Target State</label>
+                <label htmlFor="sig-target-state">{t.rules.targetState}</label>
                 <select
                   id="sig-target-state"
                   className="select"
@@ -116,7 +118,7 @@ export function SignalRulesAccordion({
                 </select>
               </div>
               <div className="field">
-                <label htmlFor="sig-transition-reason">Transition Reason</label>
+                <label htmlFor="sig-transition-reason">{t.rules.reasonLabel}</label>
                 <input
                   id="sig-transition-reason"
                   className="input"
@@ -126,7 +128,7 @@ export function SignalRulesAccordion({
                   maxLength={500}
                   value={reason}
                   onChange={(e) => setReason(e.target.value)}
-                  placeholder="Reason for state change"
+                  placeholder={t.rules.reasonPlaceholder}
                 />
               </div>
             </div>
@@ -136,12 +138,14 @@ export function SignalRulesAccordion({
                 className="btn btn-sm"
                 disabled={submitting || reason.trim().length < 3}
               >
-                {submitting ? "Updating..." : "Apply State Transition"}
+                {submitting ? t.rules.updating : t.rules.applyBtn}
               </button>
             </div>
           </form>
         ) : (
-          <div className="muted">Signal is in terminal state ({signal.state}).</div>
+          <div className="muted">
+            {t.rules.terminalNote} ({signal.state}).
+          </div>
         )}
       </div>
     </details>

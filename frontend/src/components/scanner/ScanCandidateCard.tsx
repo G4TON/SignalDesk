@@ -1,4 +1,5 @@
 import { ArrowRight, ShieldAlert, TrendingUp } from "lucide-react";
+import { useLanguage } from "../../context/LanguageContext";
 import type { ForecastOut, ScanCandidateOut } from "../../types/api";
 import { buildScannerVoiceBrief, type AppLanguage } from "../../utils/beginnerGuide";
 import { formatPct, formatSignedPct } from "../../utils/format";
@@ -26,10 +27,12 @@ export function ScanCandidateCard({
   candidate,
   forecast,
   isWinner,
-  language = "en",
+  language: langProp,
   onInspectSignals,
   onInspectEvidence,
 }: ScanCandidateCardProps) {
+  const { language: ctxLang, t } = useLanguage();
+  const language = langProp ?? ctxLang;
   const riskAgent = forecast?.agent_debate.find((m) => m.authorized_role === "RISK");
 
   return (
@@ -47,7 +50,7 @@ export function ScanCandidateCard({
             {sanitizeDisplayText(candidate.company_name)} ({candidate.ticker})
           </h3>
           <div className="small muted">
-            {sanitizeDisplayText(candidate.sector)} · {forecastHorizon} Horizon
+            {sanitizeDisplayText(candidate.sector)} · {forecastHorizon} {t.scanner.horizonSuffix}
           </div>
         </div>
         <div className="row-wrap">
@@ -60,58 +63,58 @@ export function ScanCandidateCard({
             className="btn btn-sm btn-primary"
             onClick={() => onInspectSignals(candidate.instrument_id)}
           >
-            View Signal <ArrowRight size={13} aria-hidden="true" />
+            {t.scanner.viewSignalBtn} <ArrowRight size={13} aria-hidden="true" />
           </button>
           <button
             type="button"
             className="btn btn-sm"
             onClick={() => onInspectEvidence(candidate.instrument_id)}
           >
-            Evidence
+            {t.scanner.evidenceBtn}
           </button>
         </div>
       </div>
 
       <div className="hero-strip">
         <div className="kpi-card">
-          <div className="kpi-label">Est. Net Return</div>
+          <div className="kpi-label">{t.scanner.estNetReturn}</div>
           <div
             className={`kpi-value mono ${(candidate.expected_net_return ?? 0) >= 0 ? "text-positive" : "text-negative"}`}
           >
             {formatSignedPct(candidate.expected_net_return)}
           </div>
-          <div className="kpi-sub">After taxes &amp; costs</div>
+          <div className="kpi-sub">{t.scanner.afterCosts}</div>
         </div>
 
         <div className="kpi-card">
-          <div className="kpi-label">Potential Downside</div>
+          <div className="kpi-label">{t.scanner.potentialDownside}</div>
           <div className="kpi-value mono text-negative">
             {formatSignedPct(candidate.downside_estimate)}
           </div>
-          <div className="kpi-sub">Tail risk bound</div>
+          <div className="kpi-sub">{t.scanner.tailRisk}</div>
         </div>
 
         <div className="kpi-card">
-          <div className="kpi-label">Win Probability</div>
+          <div className="kpi-label">{t.scanner.winProbability}</div>
           <div className="kpi-value mono">
-            {forecast ? formatPct(forecast.probability_positive, 0) : "—"}
+            {forecast ? formatPct(forecast.probability_positive, 0) : t.common.noData}
           </div>
           <div className="kpi-sub">
-            σ {forecast ? formatPct(forecast.forecast_uncertainty, 2) : "—"}
+            σ {forecast ? formatPct(forecast.forecast_uncertainty, 2) : t.common.noData}
             {forecast ? ` vs ${forecast.benchmark}` : ""}
           </div>
         </div>
 
         <div className="kpi-card">
-          <div className="kpi-label">Verified Evidence</div>
+          <div className="kpi-label">{t.scanner.verifiedEvidence}</div>
           <div className="kpi-value mono">
-            {forecast ? `${forecast.evidence_ids.length} verified source(s)` : "—"}
+            {forecast ? `${forecast.evidence_ids.length} ${t.scanner.verifiedSourcesUnit}` : t.common.noData}
           </div>
           <div className="kpi-sub">
-            Score{" "}
+            {t.scanner.scorePrefix}{" "}
             {candidate.risk_adjusted_score !== null
               ? candidate.risk_adjusted_score.toFixed(2)
-              : "—"}
+              : t.common.noData}
           </div>
         </div>
       </div>
@@ -125,7 +128,7 @@ export function ScanCandidateCard({
             style={{ flexShrink: 0, marginTop: 2 }}
           />
           <div className="row-wrap">
-            <strong>Key Risks:</strong>
+            <strong>{t.scanner.keyRisks}</strong>
             {riskAgent.risk_flags.map((flag, idx) => (
               <span key={idx} className="badge badge-warning">
                 {sanitizeDisplayText(flag)}
@@ -138,8 +141,8 @@ export function ScanCandidateCard({
       {forecast ? (
         <details className="accordion">
           <summary>
-            <span>Why this stock ranked &amp; uncertainty note</span>
-            <span className="small muted">Read summary</span>
+            <span>{t.scanner.whyRanked}</span>
+            <span className="small muted">{t.scanner.readSummary}</span>
           </summary>
           <div className="accordion-body stack-sm small muted">
             <div>{sanitizeDisplayText(forecast.simple_explanation)}</div>

@@ -2,10 +2,13 @@ import { useState, type FormEvent } from "react";
 import { AlertTriangle, ExternalLink, RefreshCw, ShieldAlert } from "lucide-react";
 import { ApiError } from "../../api/client";
 import { api } from "../../api/endpoints";
+import { useLanguage } from "../../context/LanguageContext";
+import { useVoice } from "../../context/VoiceContext";
 import type { ClaimOut, UserDecisionAction, UserPublic } from "../../types/api";
 import { formatPct, formatTimestampIst } from "../../utils/format";
 import { sanitizeDisplayText, sanitizeSafeUrl } from "../../utils/security";
 import { FactualStatusBadge, FakeDisputeBadge, SecurityStatusBadge } from "../StatusBadges";
+import { VoiceBriefingButton } from "../VoiceBriefingButton";
 
 interface ClaimCardProps {
   claim: ClaimOut;
@@ -17,9 +20,8 @@ interface ClaimCardProps {
 }
 
 /**
- * Displays a single atomic claim with its 3 independent classifications
- * (Factual, Fake/Dispute, Security), separated evidence vs user confidence,
- * unverified actions, two-stage trigger, and expandable source passages.
+ * Displays a single atomic claim with 3 independent classifications,
+ * confidence bars, voice readout, unverified actions, two-stage trigger, and sources.
  */
 export function ClaimCard({
   claim,
@@ -29,6 +31,9 @@ export function ClaimCard({
   onOpenTwoStage,
   externalFeedback,
 }: ClaimCardProps) {
+  const { language, t } = useLanguage();
+  const { autoVoiceEnabled, speak } = useVoice();
+
   const [userConf, setUserConf] = useState<number>(claim.user_confidence ?? 0.6);
   const [busy, setBusy] = useState(false);
   const [feedback, setFeedback] = useState<string | null>(null);
@@ -50,6 +55,11 @@ export function ClaimCard({
     claim.fake_dispute_status === "OFFICIALLY_DENIED" ||
     claim.factual_status === "CONTRADICTED";
 
+  function notifyFeedback(text: string) {
+    setFeedback(text);
+    if (autoVoiceEnabled) speak(text, { id: `claim-fb-${claim.claim_id}`, language });
+  }
+
   async function handleUserDecision(action: UserDecisionAction) {
     setBusy(true);
     try {
@@ -57,12 +67,14 @@ export function ClaimCard({
         action,
         user_confidence: userConf,
       });
-      setFeedback(
-        `Saved ${res.action} (${formatPct(res.user_confidence, 0)} user confidence · Baseline unaffected).`,
+      notifyFeedback(
+        language === "hi"
+          ? `${res.action} सुरक्षित किया गया (${formatPct(res.user_confidence, 0)} उपयोगकर्ता विश्वास · मुख्य परिणाम अप्रभावित)।`
+          : `Saved ${res.action} (${formatPct(res.user_confidence, 0)} user confidence · Baseline unaffected).`,
       );
       await onChanged();
     } catch (err) {
-      setFeedback(err instanceof ApiError ? err.message : "Decision failed.");
+      notifyFeedback(err instanceof ApiError ? err.message : "Decision failed.");
     } finally {
       setBusy(false);
     }
@@ -72,10 +84,14 @@ export function ClaimCard({
     setBusy(true);
     try {
       await api.recheckClaim(claim.claim_id);
-      setFeedback("Claim re-verified against attached evidence.");
+      notifyFeedback(
+        language === "hi"
+          ? "संलग्न प्रमाणों के आधार पर दावे की पुनः जांच पूरी हुई।"
+          : "Claim re-verified against attached evidence.",
+      );
       await onChanged();
     } catch (err) {
-      setFeedback(err instanceof ApiError ? err.message : "Recheck failed.");
+      notifyFeedback(err instanceof ApiError ? err.message : "Recheck failed.");
     } finally {
       setBusy(false);
     }
@@ -97,16 +113,21 @@ export function ClaimCard({
       setVerifyUrl("");
       setVerifyPublisher("");
       setVerifyConclusive(false);
-      setFeedback("Evidence attached and statuses updated.");
+      notifyFeedback(
+        language === "hi"
+          ? "प्रमाण जोड़ दिया गया और स्थितियां अपडेट कर दी गईं।"
+          : "Evidence attached and statuses updated.",
+      );
       await onChanged();
     } catch (err) {
-      setFeedback(err instanceof ApiError ? err.message : "Verification failed.");
+      notifyFeedback(err instanceof ApiError ? err.message : "Verification failed.");
     } finally {
       setBusy(false);
     }
   }
 
   const displayedFeedback = externalFeedback ?? feedback;
+  const voiceSummary = `${sanitizeDisplayText(claim.claim_text)}. ${t.badges.factualStatuses[claim.factual_status]}. ${t.badges.fakeStatuses[claim.fake_dispute_status]}. ${t.badges.securityStatuses[claim.security_status]}.${isUnverified ? ` ${t.claims.noSourceFound}` : ""}`;
 
   return (
     <article className="panel stack-md">
@@ -116,20 +137,22 @@ export function ClaimCard({
           <FakeDisputeBadge status={claim.fake_dispute_status} />
           <SecurityStatusBadge status={claim.security_status} />
         </div>
-        <span className="small muted mono">
-          {claim.independent_source_count} independent / {claim.total_source_count} total source(s)
-        </span>
+        <div className="row-wrap">
+          <VoiceBriefingButton text={voiceSummary} language={language} />
+          <span className="small muted mono">
+            {claim.independent_source_count} {t.claims.indepTotalSuffix} {claim.total_source_count}
+          </span>
+        </div>
       </div>
 
       <div style={{ fontSize: 15, fontWeight: 500 }}>
         {sanitizeDisplayText(claim.claim_text)}
       </div>
 
-      {/* Independent Evidence Confidence vs User Confidence */}
       <div className="grid-2">
         <div className="stack-sm">
           <div className="split-row small">
-            <span className="muted">Independent Evidence Confidence</span>
+            <span className="muted">{t.claims.indepConfLabel}</span>
             <strong className="mono">{formatPct(claim.evidence_confidence, 0)}</strong>
           </div>
           <div className="conf-bar-track" aria-hidden="true">
@@ -144,9 +167,9 @@ export function ClaimCard({
         </div>
         <div className="stack-sm">
           <div className="split-row small">
-            <span className="muted">User Confidence (Scenario Only)</span>
+            <span className="muted">{t.claims.userConfLabel}</span>
             <strong className="mono text-scenario">
-              {claim.user_confidence !== null ? formatPct(claim.user_confidence, 0) : "Not set"}
+              {claim.user_confidence !== null ? formatPct(claim.user_confidence, 0) : t.claims.notSet}
             </strong>
           </div>
           <div className="conf-bar-track" aria-hidden="true">
@@ -165,7 +188,9 @@ export function ClaimCard({
         <div className="banner banner-warning small">
           <ShieldAlert size={15} className="text-warning" aria-hidden="true" />
           <span>
-            <strong>Security ({claim.security_status}):</strong>{" "}
+            <strong>
+              {t.claims.securityPrefix} ({claim.security_status}):
+            </strong>{" "}
             {sanitizeDisplayText(
               claim.security_notes ?? "Hidden instructions stripped while preserving factual text.",
             )}
@@ -179,7 +204,7 @@ export function ClaimCard({
           <span>
             {sanitizeDisplayText(claim.contradiction_reason)}
             {claim.fake_dispute_status === "OFFICIALLY_DENIED"
-              ? " (Official denial alone is not conclusive proof.)"
+              ? ` ${t.claims.officialDenialNote}`
               : ""}
           </span>
         </div>
@@ -189,14 +214,14 @@ export function ClaimCard({
         <div className="panel-elevated stack-sm">
           <div className="row-wrap small">
             <AlertTriangle size={14} className="text-warning" aria-hidden="true" />
-            <strong>No reliable supporting source was found.</strong>
-            <span className="muted">(User-confirmed items apply to Scenarios only.)</span>
+            <strong>{t.claims.noSourceFound}</strong>
+            <span className="muted">{t.claims.scenarioOnlyNote}</span>
           </div>
           {user ? (
             <div className="stack-sm">
               <div className="row-wrap small">
                 <label htmlFor={`conf-${claim.claim_id}`}>
-                  Your Confidence ({Math.round(userConf * 100)}%):
+                  {t.claims.yourConfLabel} ({Math.round(userConf * 100)}%):
                 </label>
                 <input
                   id={`conf-${claim.claim_id}`}
@@ -216,7 +241,7 @@ export function ClaimCard({
                   disabled={busy}
                   onClick={() => void handleUserDecision("RECHECK_LATER")}
                 >
-                  Check again later
+                  {t.claims.checkLater}
                 </button>
                 <button
                   type="button"
@@ -224,7 +249,7 @@ export function ClaimCard({
                   disabled={busy}
                   onClick={() => void handleUserDecision("CONFIRM_ASSUMPTION")}
                 >
-                  I confirm this information myself
+                  {t.claims.confirmMyself}
                 </button>
                 <button
                   type="button"
@@ -232,7 +257,7 @@ export function ClaimCard({
                   disabled={busy}
                   onClick={() => void handleUserDecision("USE_HYPOTHETICALLY")}
                 >
-                  Use as a hypothetical
+                  {t.claims.useHypothetical}
                 </button>
                 <button
                   type="button"
@@ -240,14 +265,14 @@ export function ClaimCard({
                   disabled={busy}
                   onClick={() => void handleUserDecision("IGNORE")}
                 >
-                  Ignore
+                  {t.claims.ignore}
                 </button>
               </div>
             </div>
           ) : (
             <div>
               <button type="button" className="btn btn-sm" onClick={onOpenAuth}>
-                Sign in to choose action
+                {t.claims.signInAction}
               </button>
             </div>
           )}
@@ -263,11 +288,11 @@ export function ClaimCard({
               onClick={() => onOpenTwoStage(claim.claim_id)}
             >
               <ShieldAlert size={14} aria-hidden="true" />
-              Review &amp; Two-Stage Confirm for Hypothetical Scenario
+              {t.claims.twoStageBtn}
             </button>
           ) : (
             <button type="button" className="btn btn-sm" onClick={onOpenAuth}>
-              Sign in for Two-Stage Review
+              {t.claims.signInTwoStage}
             </button>
           )}
         </div>
@@ -281,19 +306,29 @@ export function ClaimCard({
 
       <details className="accordion">
         <summary>
-          <span>Sources, Timestamps &amp; Verification ({claim.evidences.length})</span>
-          <span className="small muted">Expand</span>
+          <span>
+            {t.claims.sourcesHeading} ({claim.evidences.length})
+          </span>
+          <span className="small muted">{t.common.expand}</span>
         </summary>
         <div className="accordion-body stack-md">
           <div className="row-wrap small mono muted">
             <span>v{claim.version}</span>
-            <span>· Published: {formatTimestampIst(claim.published_at)}</span>
-            {claim.event_time ? <span>· Event: {formatTimestampIst(claim.event_time)}</span> : null}
-            <span>· Collected: {formatTimestampIst(claim.fetched_at)}</span>
+            <span>
+              · {t.claims.published} {formatTimestampIst(claim.published_at)}
+            </span>
+            {claim.event_time ? (
+              <span>
+                · {t.claims.event} {formatTimestampIst(claim.event_time)}
+              </span>
+            ) : null}
+            <span>
+              · {t.claims.collected} {formatTimestampIst(claim.fetched_at)}
+            </span>
           </div>
 
           {claim.evidences.length === 0 ? (
-            <div className="small muted">No attached source passages.</div>
+            <div className="small muted">{t.claims.noPassages}</div>
           ) : (
             claim.evidences.map((ev) => {
               const safeHref = sanitizeSafeUrl(ev.source_url);
@@ -305,16 +340,18 @@ export function ClaimCard({
                       <span
                         className={`badge ${ev.is_independent_source ? "badge-positive" : "badge-warning"}`}
                       >
-                        {ev.is_independent_source ? "Independent" : "Syndicated Copy"}
+                        {ev.is_independent_source
+                          ? t.claims.independentBadge
+                          : t.claims.syndicatedBadge}
                       </span>
                       <span className="badge badge-neutral">{ev.stance}</span>
                     </div>
                     {safeHref ? (
                       <a href={safeHref} target="_blank" rel="noopener noreferrer">
-                        Source <ExternalLink size={11} aria-hidden="true" />
+                        {t.claims.sourceLink} <ExternalLink size={11} aria-hidden="true" />
                       </a>
                     ) : (
-                      <span className="muted">URL blocked</span>
+                      <span className="muted">{t.claims.urlBlocked}</span>
                     )}
                   </div>
                   <div>&ldquo;{sanitizeDisplayText(ev.exact_passage)}&rdquo;</div>
@@ -333,14 +370,14 @@ export function ClaimCard({
                   onClick={() => void handleRecheck()}
                 >
                   <RefreshCw size={12} aria-hidden="true" />
-                  Recheck
+                  {t.claims.recheckBtn}
                 </button>
                 <button
                   type="button"
                   className="btn btn-sm"
                   onClick={() => setShowVerifyForm((v) => !v)}
                 >
-                  Attach Evidence
+                  {t.claims.attachEvidenceBtn}
                 </button>
               </div>
 
@@ -348,7 +385,9 @@ export function ClaimCard({
                 <form className="panel stack-sm" onSubmit={(e) => void handleVerify(e)}>
                   <div className="grid-2">
                     <div className="field">
-                      <label htmlFor={`vp-pub-${claim.claim_id}`}>Publisher</label>
+                      <label htmlFor={`vp-pub-${claim.claim_id}`}>
+                        {t.submitClaim.publisherLabel}
+                      </label>
                       <input
                         id={`vp-pub-${claim.claim_id}`}
                         className="input"
@@ -358,7 +397,7 @@ export function ClaimCard({
                       />
                     </div>
                     <div className="field">
-                      <label htmlFor={`vp-url-${claim.claim_id}`}>Source URL</label>
+                      <label htmlFor={`vp-url-${claim.claim_id}`}>{t.submitClaim.urlLabel}</label>
                       <input
                         id={`vp-url-${claim.claim_id}`}
                         className="input"
@@ -370,7 +409,7 @@ export function ClaimCard({
                   </div>
                   <div className="grid-2">
                     <div className="field">
-                      <label htmlFor={`vp-stance-${claim.claim_id}`}>Stance</label>
+                      <label htmlFor={`vp-stance-${claim.claim_id}`}>{t.claims.stanceLabel}</label>
                       <select
                         id={`vp-stance-${claim.claim_id}`}
                         className="select"
@@ -397,11 +436,13 @@ export function ClaimCard({
                         checked={verifyConclusive}
                         onChange={(e) => setVerifyConclusive(e.target.checked)}
                       />
-                      <span>Conclusive falsity proven</span>
+                      <span>{t.claims.conclusiveLabel}</span>
                     </label>
                   </div>
                   <div className="field">
-                    <label htmlFor={`vp-passage-${claim.claim_id}`}>Evidence Passage</label>
+                    <label htmlFor={`vp-passage-${claim.claim_id}`}>
+                      {t.claims.passageLabel}
+                    </label>
                     <textarea
                       id={`vp-passage-${claim.claim_id}`}
                       className="textarea"
@@ -413,7 +454,7 @@ export function ClaimCard({
                   </div>
                   <div>
                     <button type="submit" className="btn btn-primary btn-sm" disabled={busy}>
-                      Submit Evidence
+                      {t.claims.submitEvidenceBtn}
                     </button>
                   </div>
                 </form>

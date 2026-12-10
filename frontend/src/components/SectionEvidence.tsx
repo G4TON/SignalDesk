@@ -2,6 +2,8 @@ import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { RefreshCw } from "lucide-react";
 import { ApiError } from "../api/client";
 import { api } from "../api/endpoints";
+import { useLanguage } from "../context/LanguageContext";
+import { useVoice } from "../context/VoiceContext";
 import type {
   ConfirmCompleteResponse,
   EvidenceOverviewResponse,
@@ -13,8 +15,8 @@ import type {
   SecurityStatus,
   UserPublic,
 } from "../types/api";
-import { EmptyStatePanel, ErrorBanner, LoadingPanel } from "./EmptyErrorState";
 import type { AppLanguage } from "../utils/beginnerGuide";
+import { EmptyStatePanel, ErrorBanner, LoadingPanel } from "./EmptyErrorState";
 import { TwoStageConfirmModal } from "./TwoStageConfirmModal";
 import { AuditReliabilityPanel } from "./evidence/AuditReliabilityPanel";
 import { ClaimCard } from "./evidence/ClaimCard";
@@ -37,7 +39,7 @@ type EvidenceTab = "CLAIMS" | "DEBATE" | "SCENARIOS" | "AUDIT";
 
 /**
  * Section C — Evidence explorer, 3-axis claim verification, live feed submission,
- * 4-agent debate, Baseline vs. Scenario isolation, and audit history.
+ * 4-agent debate, Baseline vs. Scenario isolation, voice support, and audit history.
  */
 export function SectionEvidence({
   instruments,
@@ -47,8 +49,12 @@ export function SectionEvidence({
   onOpenAuth,
   reliability,
   onRefreshReliability,
-  language = "en",
+  language: langProp,
 }: SectionEvidenceProps) {
+  const { language: ctxLang, t } = useLanguage();
+  const { autoVoiceEnabled, speak } = useVoice();
+  const language = langProp ?? ctxLang;
+
   const [subTab, setSubTab] = useState<EvidenceTab>("CLAIMS");
   const [overview, setOverview] = useState<EvidenceOverviewResponse | null>(null);
   const [loading, setLoading] = useState(true);
@@ -92,11 +98,11 @@ export function SectionEvidence({
       }
     } catch (err) {
       if (reqId !== loadReqIdRef.current) return;
-      setError(err instanceof ApiError ? err.message : "Failed to load research evidence.");
+      setError(err instanceof ApiError ? err.message : t.evidence.loadErrorTitle);
     } finally {
       if (reqId === loadReqIdRef.current) setLoading(false);
     }
-  }, [activeInstrumentId]);
+  }, [activeInstrumentId, t.evidence.loadErrorTitle]);
 
   useEffect(() => {
     void loadEvidenceAndDebate();
@@ -121,8 +127,11 @@ export function SectionEvidence({
         return_definition: "TOTAL_RETURN",
       });
       setBaselineForecast(fct);
+      if (autoVoiceEnabled) {
+        speak(fct.simple_explanation, { id: "debate-done", language });
+      }
     } catch (err) {
-      setError(err instanceof ApiError ? err.message : "Failed to run 4-agent debate.");
+      setError(err instanceof ApiError ? err.message : t.evidence.loadErrorTitle);
     } finally {
       setDebateLoading(false);
     }
@@ -130,11 +139,18 @@ export function SectionEvidence({
 
   function handleTwoStageCompleted(res: ConfirmCompleteResponse) {
     setTwoStageClaimId(null);
+    const msg = `${res.message} (${t.twoStage.evidenceVerPrefix}${res.evidence_version})`;
     setTwoStageFeedback((prev) => ({
       ...prev,
-      [res.claim_id]: `${res.message} (Evidence v${res.evidence_version}, Baseline unaffected: ${res.baseline_unaffected ? "Yes" : "No"}).`,
+      [res.claim_id]: msg,
     }));
+    if (autoVoiceEnabled) speak(msg, { id: "two-stage-done", language });
     void loadEvidenceAndDebate();
+  }
+
+  function switchSubTab(next: EvidenceTab, spokenLabel: string) {
+    setSubTab(next);
+    if (autoVoiceEnabled) speak(spokenLabel, { id: "ev-subtab", language });
   }
 
   return (
@@ -143,22 +159,21 @@ export function SectionEvidence({
         <div className="split-row">
           <div>
             <h2 id="evidence-heading" className="section-title">
-              Research &amp; Evidence
+              {t.evidence.title}
             </h2>
             <p className="small muted" style={{ margin: "2px 0 0" }}>
-              See verified facts, spot rumors or prompt injections, and test what-if scenarios
-              separately from baseline data.
+              {t.evidence.subtitle}
             </p>
           </div>
           <button type="button" className="btn btn-sm" onClick={() => void loadEvidenceAndDebate()}>
             <RefreshCw size={13} aria-hidden="true" />
-            Refresh
+            {t.common.refresh}
           </button>
         </div>
 
         <div className="split-row">
           <div className="field" style={{ minWidth: 260 }}>
-            <label htmlFor="ev-instrument">Select Stock</label>
+            <label htmlFor="ev-instrument">{t.evidence.company}</label>
             <select
               id="ev-instrument"
               className="select"
@@ -175,12 +190,14 @@ export function SectionEvidence({
 
           {overview ? (
             <div className="row-wrap">
-              <span className="badge badge-info mono">{overview.claims.length} Claim(s)</span>
+              <span className="badge badge-info mono">
+                {overview.claims.length} {t.evidence.claimCount}
+              </span>
               <span className="badge badge-positive mono">
-                {overview.independent_sources_count} Independent Source(s)
+                {overview.independent_sources_count} {t.evidence.indepSourceCount}
               </span>
               <span className="badge badge-warning mono">
-                {overview.syndicated_copies_count} Syndicated Copy(ies)
+                {overview.syndicated_copies_count} {t.evidence.syndicatedCount}
               </span>
             </div>
           ) : null}
@@ -194,9 +211,9 @@ export function SectionEvidence({
             className="subtab"
             aria-selected={subTab === "CLAIMS"}
             aria-controls="subpanel-claims"
-            onClick={() => setSubTab("CLAIMS")}
+            onClick={() => switchSubTab("CLAIMS", t.evidence.tabClaims)}
           >
-            Claims &amp; Verification ({filteredClaims.length})
+            {t.evidence.tabClaims} ({filteredClaims.length})
           </button>
           <button
             id="subtab-debate"
@@ -205,9 +222,9 @@ export function SectionEvidence({
             className="subtab"
             aria-selected={subTab === "DEBATE"}
             aria-controls="subpanel-debate"
-            onClick={() => setSubTab("DEBATE")}
+            onClick={() => switchSubTab("DEBATE", t.evidence.tabDebate)}
           >
-            AI Debate (Bull / Bear / Risk / Judge)
+            {t.evidence.tabDebate}
           </button>
           <button
             id="subtab-scenarios"
@@ -216,9 +233,9 @@ export function SectionEvidence({
             className="subtab"
             aria-selected={subTab === "SCENARIOS"}
             aria-controls="subpanel-scenarios"
-            onClick={() => setSubTab("SCENARIOS")}
+            onClick={() => switchSubTab("SCENARIOS", t.evidence.tabScenarios)}
           >
-            Baseline vs. What-If Scenario
+            {t.evidence.tabScenarios}
           </button>
           <button
             id="subtab-audit"
@@ -227,15 +244,19 @@ export function SectionEvidence({
             className="subtab"
             aria-selected={subTab === "AUDIT"}
             aria-controls="subpanel-audit"
-            onClick={() => setSubTab("AUDIT")}
+            onClick={() => switchSubTab("AUDIT", t.evidence.tabAudit)}
           >
-            Confirmation History &amp; Audit
+            {t.evidence.tabAudit}
           </button>
         </div>
       </div>
 
       {error ? (
-        <ErrorBanner title="Evidence Load Error" message={error} onRetry={loadEvidenceAndDebate} />
+        <ErrorBanner
+          title={t.evidence.loadErrorTitle}
+          message={error}
+          onRetry={loadEvidenceAndDebate}
+        />
       ) : null}
 
       {subTab === "CLAIMS" ? (
@@ -257,14 +278,14 @@ export function SectionEvidence({
 
           <div className="inline-form">
             <div className="field" style={{ minWidth: 150 }}>
-              <label htmlFor="ev-factual-filter">Factual</label>
+              <label htmlFor="ev-factual-filter">{t.evidence.factualFilter}</label>
               <select
                 id="ev-factual-filter"
                 className="select"
                 value={factualFilter}
                 onChange={(e) => setFactualFilter(e.target.value as "" | FactualStatus)}
               >
-                <option value="">All Factual</option>
+                <option value="">{t.evidence.allFactual}</option>
                 <option value="VERIFIED">VERIFIED</option>
                 <option value="CONTRADICTED">CONTRADICTED</option>
                 <option value="UNVERIFIED">UNVERIFIED</option>
@@ -272,14 +293,14 @@ export function SectionEvidence({
               </select>
             </div>
             <div className="field" style={{ minWidth: 155 }}>
-              <label htmlFor="ev-fake-filter">Fake / Dispute</label>
+              <label htmlFor="ev-fake-filter">{t.evidence.fakeFilter}</label>
               <select
                 id="ev-fake-filter"
                 className="select"
                 value={fakeFilter}
                 onChange={(e) => setFakeFilter(e.target.value as "" | FakeDisputeStatus)}
               >
-                <option value="">All Fake/Dispute</option>
+                <option value="">{t.evidence.allFake}</option>
                 <option value="NONE">NONE</option>
                 <option value="OFFICIALLY_DENIED">OFFICIALLY_DENIED</option>
                 <option value="DISPUTED">DISPUTED</option>
@@ -287,14 +308,14 @@ export function SectionEvidence({
               </select>
             </div>
             <div className="field" style={{ minWidth: 155 }}>
-              <label htmlFor="ev-sec-filter">Security</label>
+              <label htmlFor="ev-sec-filter">{t.evidence.secFilter}</label>
               <select
                 id="ev-sec-filter"
                 className="select"
                 value={securityFilter}
                 onChange={(e) => setSecurityFilter(e.target.value as "" | SecurityStatus)}
               >
-                <option value="">All Security</option>
+                <option value="">{t.evidence.allSec}</option>
                 <option value="CLEAN">CLEAN</option>
                 <option value="INJECTION_DETECTED">INJECTION_DETECTED</option>
                 <option value="QUARANTINED">QUARANTINED</option>
@@ -304,11 +325,11 @@ export function SectionEvidence({
           </div>
 
           {loading ? (
-            <LoadingPanel label="Loading verified claims..." />
+            <LoadingPanel label={t.evidence.loadingClaims} />
           ) : filteredClaims.length === 0 ? (
             <EmptyStatePanel
-              title="No matching claims"
-              description="Clear filters or submit a claim above."
+              title={t.evidence.noMatchingTitle}
+              description={t.evidence.noMatchingDesc}
             />
           ) : (
             <div className="stack-md">

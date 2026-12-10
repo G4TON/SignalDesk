@@ -1,4 +1,5 @@
-import { useId, useMemo, useState } from "react";
+import { useId, useMemo, useRef, useState } from "react";
+import { useLanguage } from "../context/LanguageContext";
 import type { ForecastOut, ForecastPoint, MarketDataRecordOut } from "../types/api";
 import { formatInr, formatPct, formatSignedPct, formatTimestampIst } from "../utils/format";
 
@@ -26,12 +27,14 @@ function isValidForecastPoint(pt: ForecastPoint): boolean {
 
 /**
  * Accessible INR price & uncertainty chart distinguishing the verified reference snapshot
- * from backend-projected central, lower/upper band, and downside trajectories.
+ * from backend-projected trajectories, with Arrow-key navigation and full tabular view.
  */
 export function PriceForecastChart({ forecast, marketData }: PriceForecastChartProps) {
+  const { language, t } = useLanguage();
   const chartTitleId = useId();
   const [activeIndex, setActiveIndex] = useState<number | null>(null);
   const [showDataTable, setShowDataTable] = useState(false);
+  const pointRefs = useRef<Array<SVGCircleElement | null>>([]);
 
   const width = 760;
   const height = 290;
@@ -86,7 +89,7 @@ export function PriceForecastChart({ forecast, marketData }: PriceForecastChartP
       series,
       plotH,
       minDay,
-      yTicks: [0, 0.25, 0.5, 0.75, 1].map((t) => yMin + t * (yMax - yMin)),
+      yTicks: [0, 0.25, 0.5, 0.75, 1].map((tVal) => yMin + tVal * (yMax - yMin)),
       xTickIndices: Array.from(
         new Set([0, Math.floor((series.length - 1) / 2), series.length - 1]),
       ),
@@ -106,58 +109,53 @@ export function PriceForecastChart({ forecast, marketData }: PriceForecastChartP
 
   if (!forecast) {
     return (
-      <div className="panel-elevated stack-sm" role="status">
-        <strong>Price &amp; Forecast Chart Unavailable</strong>
-        <p className="muted small" style={{ margin: 0 }}>
-          Select a signal or run an analysis to view backend-computed price projections.
-        </p>
+      <div className="panel-elevated stack-sm">
+        <div className="card-title">{t.chart.unavailableTitle}</div>
+        <div className="small muted">{t.chart.unavailableDesc}</div>
       </div>
     );
   }
 
   if (!geometry || !geometry.valid) {
     return (
-      <div className="banner banner-warning" role="status">
-        <div className="stack-sm">
-          <strong>Incomplete or Invalid Chart Data</strong>
-          <p className="small" style={{ margin: 0 }}>
-            The backend forecast response did not contain a valid multi-point price trajectory (
-            {geometry?.seriesCount ?? 0} point(s) received). No synthetic price points are generated
-            on the frontend.
-          </p>
-        </div>
+      <div className="panel-elevated stack-sm" role="status">
+        <div className="card-title">{t.chart.invalidTitle}</div>
+        <div className="small muted">{t.chart.invalidDesc}</div>
       </div>
     );
   }
 
-  const activePt = activeIndex !== null ? geometry.series[activeIndex] ?? null : null;
+  const activePt =
+    activeIndex !== null && geometry.series[activeIndex] ? geometry.series[activeIndex] : null;
 
   return (
-    <div className="panel-elevated stack-md">
+    <div className="panel stack-md">
       <div className="split-row">
         <div>
-          <h4 id={chartTitleId} className="card-title">
-            {forecast.ticker} — Reference Snapshot &amp; {forecast.forecast_horizon} Projected Price
-            Range (INR)
-          </h4>
+          <h3 id={chartTitleId} className="card-title">
+            {forecast.ticker} —{" "}
+            {language === "hi"
+              ? `संदर्भ कीमत और ${forecast.forecast_horizon} अनुमानित सीमा (INR)`
+              : `Reference Snapshot & ${forecast.forecast_horizon} Projected Price Range (INR)`}
+          </h3>
           <div className="small muted">
-            Price Unit: INR (₹) · Benchmark: {forecast.benchmark} · Horizon:{" "}
-            {forecast.forecast_horizon} · Uncertainty (σ):{" "}
-            {formatPct(forecast.forecast_uncertainty, 2)} · Positive Prob:{" "}
-            {formatPct(forecast.probability_positive, 0)}
+            {t.chart.horizonLabel}: {forecast.forecast_horizon} · {t.chart.benchmarkLabel}:{" "}
+            {forecast.benchmark} · {t.chart.uncertaintyLabel} σ ={" "}
+            {formatPct(forecast.forecast_uncertainty, 2)} ·{" "}
+            {formatTimestampIst(forecast.price_timestamp)}
           </div>
         </div>
         <div className="row-wrap">
-          <span className="badge badge-info mono">
-            Last Update: {formatTimestampIst(marketData?.event_time ?? forecast.price_timestamp)}
-          </span>
+          {marketData?.is_cached_fallback ? (
+            <span className="badge badge-warning">{t.chart.fallbackBadge}</span>
+          ) : null}
           <button
             type="button"
             className="btn btn-sm"
             onClick={() => setShowDataTable((v) => !v)}
             aria-expanded={showDataTable}
           >
-            {showDataTable ? "Hide Price Table" : "View Price Table"}
+            {showDataTable ? t.chart.hideTable : t.chart.viewTable}
           </button>
         </div>
       </div>
@@ -169,7 +167,9 @@ export function PriceForecastChart({ forecast, marketData }: PriceForecastChartP
             <circle cx="5" cy="5" r="4" fill="#e2e8f0" />
             <line x1="9" y1="5" x2="20" y2="5" stroke="#94a3b8" strokeWidth="1.5" />
           </svg>
-          <span>Historical Reference Snapshot ({formatInr(forecast.starting_price)})</span>
+          <span>
+            {t.chart.histAnchor} ({formatInr(forecast.starting_price)})
+          </span>
         </span>
         <span className="row-wrap">
           <svg width="22" height="10" aria-hidden="true">
@@ -183,7 +183,9 @@ export function PriceForecastChart({ forecast, marketData }: PriceForecastChartP
               strokeDasharray="6 3"
             />
           </svg>
-          <span>Central Forecast ({formatSignedPct(forecast.central_estimate)})</span>
+          <span>
+            {t.chart.centralForecast} ({formatSignedPct(forecast.central_estimate)})
+          </span>
         </span>
         <span className="row-wrap">
           <svg width="22" height="12" aria-hidden="true">
@@ -198,7 +200,7 @@ export function PriceForecastChart({ forecast, marketData }: PriceForecastChartP
             />
           </svg>
           <span>
-            Lower–Upper Range ({formatSignedPct(forecast.lower_estimate)} to{" "}
+            {t.chart.rangeLabel} ({formatSignedPct(forecast.lower_estimate)} –{" "}
             {formatSignedPct(forecast.upper_estimate)})
           </span>
         </span>
@@ -214,7 +216,9 @@ export function PriceForecastChart({ forecast, marketData }: PriceForecastChartP
               strokeDasharray="2 3"
             />
           </svg>
-          <span>Downside Scenario ({formatSignedPct(forecast.downside_estimate)})</span>
+          <span>
+            {t.chart.downsideScenario} ({formatSignedPct(forecast.downside_estimate)})
+          </span>
         </span>
       </div>
 
@@ -363,17 +367,34 @@ export function PriceForecastChart({ forecast, marketData }: PriceForecastChartP
                   />
                 ) : null}
                 <circle
+                  ref={(el) => {
+                    pointRefs.current[idx] = el;
+                  }}
                   cx={cx}
                   cy={cy}
                   r={isActive ? 5 : 3}
                   fill="#38bdf8"
                   tabIndex={0}
                   role="button"
-                  aria-label={`Day +${pt.day_offset} (${pt.date_label}): Central ${formatInr(pt.central_price)}, Range ${formatInr(pt.lower_price)} to ${formatInr(pt.upper_price)}, Downside ${formatInr(pt.downside_price)}`}
+                  aria-label={
+                    language === "hi"
+                      ? `दिन +${pt.day_offset} (${pt.date_label}): मुख्य अनुमान ${formatInr(pt.central_price)}, सीमा ${formatInr(pt.lower_price)} से ${formatInr(pt.upper_price)}, गिरावट ${formatInr(pt.downside_price)}`
+                      : `Day +${pt.day_offset} (${pt.date_label}): Central ${formatInr(pt.central_price)}, Range ${formatInr(pt.lower_price)} to ${formatInr(pt.upper_price)}, Downside ${formatInr(pt.downside_price)}`
+                  }
                   onMouseEnter={() => setActiveIndex(idx)}
                   onFocus={() => setActiveIndex(idx)}
                   onKeyDown={(e) => {
-                    if (e.key === "Enter" || e.key === " ") {
+                    if (e.key === "ArrowRight") {
+                      e.preventDefault();
+                      const next = Math.min(geometry.points.length - 1, idx + 1);
+                      pointRefs.current[next]?.focus();
+                      setActiveIndex(next);
+                    } else if (e.key === "ArrowLeft") {
+                      e.preventDefault();
+                      const prev = Math.max(0, idx - 1);
+                      pointRefs.current[prev]?.focus();
+                      setActiveIndex(prev);
+                    } else if (e.key === "Enter" || e.key === " ") {
                       e.preventDefault();
                       setActiveIndex(idx);
                     }
@@ -392,20 +413,21 @@ export function PriceForecastChart({ forecast, marketData }: PriceForecastChartP
             <strong>
               +{activePt.day_offset}D ({activePt.date_label}):
             </strong>
-            <span>Central {formatInr(activePt.central_price)}</span>
             <span>
-              · Band {formatInr(activePt.lower_price)} – {formatInr(activePt.upper_price)}
+              {t.chart.centralWord} {formatInr(activePt.central_price)}
             </span>
-            <span className="text-negative">· Downside {formatInr(activePt.downside_price)}</span>
+            <span>
+              · {t.chart.bandWord} {formatInr(activePt.lower_price)} –{" "}
+              {formatInr(activePt.upper_price)}
+            </span>
+            <span className="text-negative">
+              · {t.chart.downsideWord} {formatInr(activePt.downside_price)}
+            </span>
           </div>
         ) : (
-          <span className="muted">
-            Hover or focus any projected point to inspect INR forecast intervals.
-          </span>
+          <span className="muted">{t.chart.hoverHint}</span>
         )}
-        <span className="muted">
-          Note: Historical anchor uses the verified backend snapshot; no bars are fabricated.
-        </span>
+        <span className="muted">{t.chart.anchorNote}</span>
       </div>
 
       <div className="small muted">{forecast.calibration_notice}</div>
@@ -415,12 +437,12 @@ export function PriceForecastChart({ forecast, marketData }: PriceForecastChartP
           <table>
             <thead>
               <tr>
-                <th>Day</th>
-                <th>Date</th>
-                <th>Downside (INR)</th>
-                <th>Lower Range (INR)</th>
-                <th>Central Forecast (INR)</th>
-                <th>Upper Range (INR)</th>
+                <th>{t.chart.colDay}</th>
+                <th>{t.chart.colDate}</th>
+                <th>{t.chart.colDownside}</th>
+                <th>{t.chart.colLower}</th>
+                <th>{t.chart.colCentral}</th>
+                <th>{t.chart.colUpper}</th>
               </tr>
             </thead>
             <tbody className="mono">
