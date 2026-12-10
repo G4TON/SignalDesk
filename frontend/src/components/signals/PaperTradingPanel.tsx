@@ -298,23 +298,23 @@ export function PaperTradingPanel({
                       <thead>
                         <tr>
                           <th>{t.paperTrading.colStock}</th>
-                          <th>{t.paperTrading.colQty}</th>
-                          <th>{t.paperTrading.colAvg}</th>
-                          <th>{t.paperTrading.colValue}</th>
-                          <th>{t.paperTrading.colPnl}</th>
+                          <th className="num-col">{t.paperTrading.colQty}</th>
+                          <th className="num-col">{t.paperTrading.colAvg}</th>
+                          <th className="num-col">{t.paperTrading.colValue}</th>
+                          <th className="num-col">{t.paperTrading.colPnl}</th>
                         </tr>
                       </thead>
                       <tbody className="mono small">
                         {activePortfolio.positions.map((pos) => (
                           <tr key={pos.instrument_id}>
                             <td>{pos.ticker}</td>
-                            <td>{pos.quantity}</td>
-                            <td>{formatInr(pos.average_price)}</td>
-                            <td>{formatInr(pos.market_value)}</td>
+                            <td className="num-col">{pos.quantity}</td>
+                            <td className="num-col">{formatInr(pos.average_price)}</td>
+                            <td className="num-col">{formatInr(pos.market_value)}</td>
                             <td
-                              className={
+                              className={`num-col ${
                                 pos.unrealized_pnl >= 0 ? "text-positive" : "text-negative"
-                              }
+                              }`}
                             >
                               {formatInr(pos.unrealized_pnl)}
                             </td>
@@ -333,9 +333,9 @@ export function PaperTradingPanel({
                           <th>{t.paperTrading.colStock}</th>
                           <th>{t.paperTrading.colSide}</th>
                           <th>{t.paperTrading.colStatus}</th>
-                          <th>{t.paperTrading.colQty}</th>
-                          <th>{t.paperTrading.colPrice}</th>
-                          <th>{t.paperTrading.colFees}</th>
+                          <th className="num-col">{t.paperTrading.colQty}</th>
+                          <th className="num-col">{t.paperTrading.colPrice}</th>
+                          <th className="num-col">{t.paperTrading.colFees}</th>
                         </tr>
                       </thead>
                       <tbody className="mono small">
@@ -344,11 +344,11 @@ export function PaperTradingPanel({
                             <td>{tr.ticker}</td>
                             <td>{tr.side}</td>
                             <td>{tr.execution_status}</td>
-                            <td>
+                            <td className="num-col">
                               {tr.executed_quantity}/{tr.requested_quantity}
                             </td>
-                            <td>{formatInr(tr.execution_price)}</td>
-                            <td>{formatInr(tr.estimated_fees_and_taxes)}</td>
+                            <td className="num-col">{formatInr(tr.execution_price)}</td>
+                            <td className="num-col">{formatInr(tr.estimated_fees_and_taxes)}</td>
                           </tr>
                         ))}
                       </tbody>

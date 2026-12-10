@@ -128,59 +128,61 @@ export function Header({
             </span>
           ) : null}
 
-          <button
-            type="button"
-            data-testid="voice-toggle-btn"
-            className={`btn btn-sm voice-toggle-btn ${autoVoiceEnabled ? "btn-primary" : ""}`}
-            aria-pressed={autoVoiceEnabled}
-            onClick={handleToggleAutoVoice}
-            title={
-              language === "hi" && !hasHindiVoice && speechSupported
-                ? t.header.hindiVoiceHint
-                : undefined
-            }
-          >
-            {autoVoiceEnabled ? (
-              <Volume2 size={13} aria-hidden="true" />
-            ) : (
-              <VolumeX size={13} aria-hidden="true" />
-            )}
-            <span>{autoVoiceEnabled ? t.header.voiceGuideOn : t.header.voiceGuideOff}</span>
-          </button>
-
-          {onSpeakPage ? (
+          <div className="control-cluster">
             <button
               type="button"
-              data-testid="speak-page-btn"
-              className="btn btn-sm speak-page-btn"
-              onClick={onSpeakPage}
-              disabled={!speechSupported}
+              data-testid="voice-toggle-btn"
+              className={`btn btn-sm voice-toggle-btn ${autoVoiceEnabled ? "btn-primary" : ""}`}
+              aria-pressed={autoVoiceEnabled}
+              onClick={handleToggleAutoVoice}
+              title={
+                language === "hi" && !hasHindiVoice && speechSupported
+                  ? t.header.hindiVoiceHint
+                  : undefined
+              }
             >
-              <Volume2 size={13} aria-hidden="true" />
-              <span>{t.header.speakPage}</span>
+              {autoVoiceEnabled ? (
+                <Volume2 size={13} aria-hidden="true" />
+              ) : (
+                <VolumeX size={13} aria-hidden="true" />
+              )}
+              <span>{autoVoiceEnabled ? t.header.voiceGuideOn : t.header.voiceGuideOff}</span>
             </button>
-          ) : null}
 
-          {activeSpeakerId !== null ? (
-            <button type="button" className="btn btn-sm btn-warning" onClick={stop}>
-              <Square size={12} aria-hidden="true" />
-              <span>{t.header.stopVoice}</span>
-            </button>
-          ) : null}
+            {onSpeakPage ? (
+              <button
+                type="button"
+                data-testid="speak-page-btn"
+                className="btn btn-sm speak-page-btn"
+                onClick={onSpeakPage}
+                disabled={!speechSupported}
+              >
+                <Volume2 size={13} aria-hidden="true" />
+                <span>{t.header.speakPage}</span>
+              </button>
+            ) : null}
 
-          {autoVoiceEnabled ? (
-            <select
-              aria-label={t.header.speedLabel}
-              className="select"
-              style={{ width: "auto", padding: "4px 8px", fontSize: 12 }}
-              value={String(speechRate)}
-              onChange={(e) => setSpeechRate(Number(e.target.value))}
-            >
-              <option value="0.85">{t.header.speedSlow}</option>
-              <option value="0.96">{t.header.speedNormal}</option>
-              <option value="1.2">{t.header.speedFast}</option>
-            </select>
-          ) : null}
+            {activeSpeakerId !== null ? (
+              <button type="button" className="btn btn-sm btn-warning" onClick={stop}>
+                <Square size={12} aria-hidden="true" />
+                <span>{t.header.stopVoice}</span>
+              </button>
+            ) : null}
+
+            {autoVoiceEnabled ? (
+              <select
+                aria-label={t.header.speedLabel}
+                className="select"
+                style={{ width: "auto", padding: "4px 8px", fontSize: 12, minHeight: 32 }}
+                value={String(speechRate)}
+                onChange={(e) => setSpeechRate(Number(e.target.value))}
+              >
+                <option value="0.85">{t.header.speedSlow}</option>
+                <option value="0.96">{t.header.speedNormal}</option>
+                <option value="1.2">{t.header.speedFast}</option>
+              </select>
+            ) : null}
+          </div>
 
           {onOpenAccessibility ? (
             <button type="button" className="btn btn-sm" onClick={onOpenAccessibility}>

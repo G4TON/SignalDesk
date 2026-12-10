@@ -38,7 +38,11 @@ export function ScanCandidateCard({
   return (
     <article
       className="panel stack-md"
-      style={isWinner ? { borderColor: "var(--positive-border)" } : undefined}
+      style={{
+        borderColor: isWinner ? "var(--positive-border)" : "var(--accent-primary-border)",
+        borderTopWidth: 3,
+        borderTopColor: isWinner ? "var(--positive)" : "var(--accent-primary)",
+      }}
     >
       <div className="split-row">
         <div>

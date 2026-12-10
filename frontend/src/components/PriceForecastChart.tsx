@@ -88,6 +88,12 @@ export function PriceForecastChart({ forecast, marketData }: PriceForecastChartP
       .reverse()
       .map((pt) => `${xForDay(pt.day_offset).toFixed(1)},${yForPrice(pt.lower_price).toFixed(1)}`);
 
+    const centralStr = pathFor((p) => p.central_price);
+    const firstX = xForDay(series[0]!.day_offset).toFixed(1);
+    const lastX = xForDay(series[series.length - 1]!.day_offset).toFixed(1);
+    const bottomY = (pad.top + plotH).toFixed(1);
+    const centralAreaPath = `${centralStr} L${lastX},${bottomY} L${firstX},${bottomY} Z`;
+
     return {
       valid: true as const,
       series,
@@ -99,10 +105,11 @@ export function PriceForecastChart({ forecast, marketData }: PriceForecastChartP
       ),
       refY: yForPrice(forecast.starting_price),
       bandPolygon: [...upperPoints, ...lowerPointsReversed].join(" "),
+      centralAreaPath,
       upperPath: pathFor((p) => p.upper_price),
       lowerPath: pathFor((p) => p.lower_price),
       downsidePath: pathFor((p) => p.downside_price),
-      centralPath: pathFor((p) => p.central_price),
+      centralPath: centralStr,
       points: series.map((pt) => ({
         pt,
         cx: xForDay(pt.day_offset),
@@ -240,6 +247,12 @@ export function PriceForecastChart({ forecast, marketData }: PriceForecastChartP
           style={{ width: "100%", height: "auto", display: "block" }}
           onMouseLeave={() => setActiveIndex(null)}
         >
+          <defs>
+            <linearGradient id={`${chartTitleId}-area`} x1="0" y1="0" x2="0" y2="1">
+              <stop offset="0%" stopColor="var(--accent-primary)" stopOpacity="0.22" />
+              <stop offset="100%" stopColor="var(--accent-primary)" stopOpacity="0" />
+            </linearGradient>
+          </defs>
           {geometry.yTicks.map((val, idx) => {
             const minVal = geometry.yTicks[0] ?? 0;
             const maxVal = geometry.yTicks[geometry.yTicks.length - 1] ?? 1;
@@ -281,6 +294,7 @@ export function PriceForecastChart({ forecast, marketData }: PriceForecastChartP
             strokeWidth="1.2"
           />
 
+          <path d={geometry.centralAreaPath} fill={`url(#${chartTitleId}-area)`} />
           <polygon points={geometry.bandPolygon} fill="var(--accent-primary-bg)" />
           <path
             d={geometry.upperPath}
@@ -460,10 +474,10 @@ export function PriceForecastChart({ forecast, marketData }: PriceForecastChartP
               <tr>
                 <th>{t.chart.colDay}</th>
                 <th>{t.chart.colDate}</th>
-                <th>{t.chart.colDownside}</th>
-                <th>{t.chart.colLower}</th>
-                <th>{t.chart.colCentral}</th>
-                <th>{t.chart.colUpper}</th>
+                <th className="num-col">{t.chart.colDownside}</th>
+                <th className="num-col">{t.chart.colLower}</th>
+                <th className="num-col">{t.chart.colCentral}</th>
+                <th className="num-col">{t.chart.colUpper}</th>
               </tr>
             </thead>
             <tbody className="mono">
@@ -471,10 +485,10 @@ export function PriceForecastChart({ forecast, marketData }: PriceForecastChartP
                 <tr key={pt.day_offset}>
                   <td>+{pt.day_offset}D</td>
                   <td>{pt.date_label}</td>
-                  <td className="text-negative">{formatInr(pt.downside_price)}</td>
-                  <td>{formatInr(pt.lower_price)}</td>
-                  <td>{formatInr(pt.central_price)}</td>
-                  <td>{formatInr(pt.upper_price)}</td>
+                  <td className="num-col text-negative">{formatInr(pt.downside_price)}</td>
+                  <td className="num-col">{formatInr(pt.lower_price)}</td>
+                  <td className="num-col">{formatInr(pt.central_price)}</td>
+                  <td className="num-col">{formatInr(pt.upper_price)}</td>
                 </tr>
               ))}
             </tbody>

@@ -398,10 +398,10 @@ export function SectionSignals({
                     <th>{t.signals.colStock}</th>
                     <th>{t.signals.colScope}</th>
                     <th>{t.signals.colSignal}</th>
-                    <th>{t.signals.colEntryBand}</th>
-                    <th>{t.signals.colTarget}</th>
-                    <th>{t.signals.colStopRisk}</th>
-                    <th>{t.signals.colNetReturn}</th>
+                    <th className="num-col">{t.signals.colEntryBand}</th>
+                    <th className="num-col">{t.signals.colTarget}</th>
+                    <th className="num-col">{t.signals.colStopRisk}</th>
+                    <th className="num-col">{t.signals.colNetReturn}</th>
                     <th>{t.signals.colAction}</th>
                   </tr>
                 </thead>
@@ -409,12 +409,7 @@ export function SectionSignals({
                   {signals.map((sig) => {
                     const isSelected = sig.signal_id === selectedSignal?.signal_id;
                     return (
-                      <tr
-                        key={sig.signal_id}
-                        style={
-                          isSelected ? { background: "rgba(56, 189, 248, 0.08)" } : undefined
-                        }
-                      >
+                      <tr key={sig.signal_id} className={isSelected ? "row-selected" : undefined}>
                         <td className="mono">
                           <strong>{sig.ticker}</strong>
                         </td>
@@ -424,13 +419,17 @@ export function SectionSignals({
                         <td>
                           <SignalStateBadge state={sig.state} />
                         </td>
-                        <td className="mono small">
+                        <td className="mono small num-col">
                           {formatInr(sig.eligible_entry_min)} – {formatInr(sig.eligible_entry_max)}
                         </td>
-                        <td className="mono text-positive">{formatInr(sig.profit_target)}</td>
-                        <td className="mono text-negative">{formatInr(sig.risk_threshold)}</td>
+                        <td className="mono num-col text-positive">
+                          {formatInr(sig.profit_target)}
+                        </td>
+                        <td className="mono num-col text-negative">
+                          {formatInr(sig.risk_threshold)}
+                        </td>
                         <td
-                          className={`mono ${sig.estimated_net_return >= 0 ? "text-positive" : "text-negative"}`}
+                          className={`mono num-col ${sig.estimated_net_return >= 0 ? "text-positive" : "text-negative"}`}
                         >
                           {formatSignedPct(sig.estimated_net_return)}
                         </td>

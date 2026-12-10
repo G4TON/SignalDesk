@@ -488,10 +488,10 @@ export function SectionScanner({
                           <th>{t.scanner.colTicker}</th>
                           <th>{t.scanner.colCompany}</th>
                           <th>{t.scanner.colStatus}</th>
-                          <th>{t.scanner.colEstNet}</th>
-                          <th>{t.scanner.colDownside}</th>
-                          <th>{t.scanner.colRiskAdj}</th>
-                          <th>{t.scanner.colDataTime}</th>
+                          <th className="num-col">{t.scanner.colEstNet}</th>
+                          <th className="num-col">{t.scanner.colDownside}</th>
+                          <th className="num-col">{t.scanner.colRiskAdj}</th>
+                          <th className="num-col">{t.scanner.colDataTime}</th>
                         </tr>
                       </thead>
                       <tbody>
@@ -514,23 +514,23 @@ export function SectionScanner({
                                   </span>
                                 )}
                               </td>
-                              <td className="mono">
+                              <td className="mono num-col">
                                 {cand.expected_net_return !== null
                                   ? formatSignedPct(cand.expected_net_return)
                                   : t.common.noData}
                               </td>
-                              <td className="mono text-negative">
+                              <td className="mono num-col text-negative">
                                 {cand.downside_estimate !== null
                                   ? formatSignedPct(cand.downside_estimate)
                                   : t.common.noData}
                               </td>
-                              <td className="mono">
+                              <td className="mono num-col">
                                 {cand.risk_adjusted_score !== null
                                   ? cand.risk_adjusted_score.toFixed(2)
                                   : t.common.noData}
                               </td>
-                              <td className="small mono muted">
-                                {ts ? formatTimestampIst(ts) : t.common.noData}
+                              <td className="small mono muted num-col">
+                                {ts ? formatTimestampIst(ts, language) : t.common.noData}
                               </td>
                             </tr>
                           );
