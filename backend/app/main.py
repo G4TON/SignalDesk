@@ -1,20 +1,26 @@
 """FastAPI application entrypoint for SignalDesk AI."""
 
 import logging
+import sys
 import uuid
 from contextlib import asynccontextmanager
 from datetime import UTC, datetime
 from pathlib import Path
 
-from alembic import command as alembic_command
-from alembic.config import Config as AlembicConfig
-from fastapi import FastAPI, HTTPException, Request, status
-from fastapi.exceptions import RequestValidationError
-from fastapi.middleware.cors import CORSMiddleware
-from fastapi.responses import JSONResponse
-from sqlalchemy import inspect, text
+# Ensure backend/ is importable when hosted as backend.app.main:app (e.g. Vercel serverless)
+_BACKEND_DIR = str(Path(__file__).resolve().parents[1])
+if _BACKEND_DIR not in sys.path:
+    sys.path.insert(0, _BACKEND_DIR)
 
-from app.api.routes import (
+from alembic import command as alembic_command  # noqa: E402
+from alembic.config import Config as AlembicConfig  # noqa: E402
+from fastapi import FastAPI, HTTPException, Request, status  # noqa: E402
+from fastapi.exceptions import RequestValidationError  # noqa: E402
+from fastapi.middleware.cors import CORSMiddleware  # noqa: E402
+from fastapi.responses import JSONResponse  # noqa: E402
+from sqlalchemy import inspect, text  # noqa: E402
+
+from app.api.routes import (  # noqa: E402
     audit_reliability,
     auth,
     claims,
@@ -24,11 +30,11 @@ from app.api.routes import (
     scenarios,
     signals_forecasts,
 )
-from app.core.config import get_settings
-from app.core.security import RedactingFilter
-from app.db.session import create_app_engine, engine, session_scope
-from app.schemas.api import ErrorDetail, ErrorResponse
-from app.services.market_data import seed_instruments_if_empty
+from app.core.config import get_settings  # noqa: E402
+from app.core.security import RedactingFilter  # noqa: E402
+from app.db.session import create_app_engine, engine, session_scope  # noqa: E402
+from app.schemas.api import ErrorDetail, ErrorResponse  # noqa: E402
+from app.services.market_data import seed_instruments_if_empty  # noqa: E402
 
 logging.basicConfig(level=logging.INFO)
 for _handler in logging.getLogger().handlers:
@@ -104,6 +110,7 @@ def create_app() -> FastAPI:
     app.add_middleware(
         CORSMiddleware,
         allow_origins=settings.cors_origin_list,
+        allow_origin_regex=r"https://.*\.vercel\.app",
         allow_credentials=True,
         allow_methods=["GET", "POST", "PUT", "DELETE", "OPTIONS"],
         allow_headers=["Authorization", "Content-Type", "Idempotency-Key"],
@@ -181,7 +188,7 @@ def create_app() -> FastAPI:
             timestamp_utc=datetime.now(UTC),
         )
         return JSONResponse(
-            status_code=status.HTTP_422_UNPROCESSABLE_ENTITY, content=err.model_dump(mode="json")
+            status_code=status.HTTP_422_UNPROCESSABLE_CONTENT, content=err.model_dump(mode="json")
         )
 
     @app.exception_handler(Exception)

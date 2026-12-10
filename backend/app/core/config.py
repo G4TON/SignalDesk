@@ -1,9 +1,10 @@
 """Application configuration via pydantic-settings."""
 
+import os
 from functools import lru_cache
 from typing import Literal
 
-from pydantic import Field, field_validator
+from pydantic import Field, field_validator, model_validator
 from pydantic_settings import BaseSettings, SettingsConfigDict
 
 
@@ -133,6 +134,16 @@ class Settings(BaseSettings):
         if env == "production" and "dev-only" in value:
             raise ValueError("Production requires a non-default SIGNALDESK_SECRET_KEY")
         return value
+
+    @model_validator(mode="after")
+    def adapt_serverless_paths(self) -> "Settings":
+        """Route local SQLite & backups to /tmp on Vercel read-only serverless filesystems."""
+        if os.environ.get("VERCEL") or os.environ.get("VERCEL_ENV"):
+            if self.database_url == "sqlite:///./signaldesk_dev.db":
+                self.database_url = "sqlite:////tmp/signaldesk.db"  # noqa: S108
+            if self.backup_dir == "./backups":
+                self.backup_dir = "/tmp/signaldesk_backups"  # noqa: S108
+        return self
 
     @property
     def allowed_domain_list(self) -> list[str]:
