@@ -1,5 +1,4 @@
 import {
-  Activity,
   Compass,
   Keyboard,
   LogIn,
@@ -108,7 +107,7 @@ export function Header({
       <div className="header-inner">
         <div className="brand-block">
           <div className="brand-mark" aria-hidden="true">
-            <Activity size={16} />
+            <img src="/logo.svg" alt="" width="24" height="24" style={{ display: "block", borderRadius: 6 }} />
           </div>
           <div className="row-wrap">
             <h1 className="brand-title">SignalDesk AI</h1>

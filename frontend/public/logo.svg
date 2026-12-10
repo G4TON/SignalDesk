@@ -1,0 +1,46 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 128 128" fill="none" role="img" aria-label="SignalDesk AI Logo">
+  <defs>
+    <linearGradient id="sdBg" x1="16" y1="8" x2="112" y2="120" gradientUnits="userSpaceOnUse">
+      <stop offset="0%" stop-color="#111622" />
+      <stop offset="100%" stop-color="#05070B" />
+    </linearGradient>
+    <linearGradient id="sdStroke" x1="26" y1="90" x2="102" y2="30" gradientUnits="userSpaceOnUse">
+      <stop offset="0%" stop-color="#38BDF8" />
+      <stop offset="55%" stop-color="#22D3EE" />
+      <stop offset="100%" stop-color="#34D399" />
+    </linearGradient>
+    <linearGradient id="sdBorder" x1="0" y1="0" x2="128" y2="128" gradientUnits="userSpaceOnUse">
+      <stop offset="0%" stop-color="rgba(255,255,255,0.22)" />
+      <stop offset="100%" stop-color="rgba(56,189,248,0.28)" />
+    </linearGradient>
+  </defs>
+
+  <rect x="4" y="4" width="120" height="120" rx="28" fill="url(#sdBg)" stroke="url(#sdBorder)" stroke-width="2.5" />
+
+  <!-- Subtle institutional grid bars -->
+  <rect x="30" y="74" width="10" height="22" rx="3" fill="#38BDF8" fill-opacity="0.24" />
+  <rect x="48" y="60" width="10" height="36" rx="3" fill="#38BDF8" fill-opacity="0.34" />
+  <rect x="66" y="48" width="10" height="48" rx="3" fill="#34D399" fill-opacity="0.30" />
+  <rect x="84" y="34" width="10" height="62" rx="3" fill="#34D399" fill-opacity="0.42" />
+
+  <!-- Ascending verified signal pulse -->
+  <path
+    d="M24 80 L44 64 L60 72 L96 34"
+    stroke="url(#sdStroke)"
+    stroke-width="7.5"
+    stroke-linecap="round"
+    stroke-linejoin="round"
+  />
+  <!-- Terminal direction arrow head -->
+  <path
+    d="M82 34 H96 V48"
+    stroke="#34D399"
+    stroke-width="7.5"
+    stroke-linecap="round"
+    stroke-linejoin="round"
+  />
+  <!-- Verified anchor nodes -->
+  <circle cx="24" cy="80" r="4.5" fill="#38BDF8" />
+  <circle cx="60" cy="72" r="4.5" fill="#22D3EE" />
+  <circle cx="96" cy="34" r="5" fill="#34D399" />
+</svg>
