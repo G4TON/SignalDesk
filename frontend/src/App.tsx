@@ -13,6 +13,7 @@ import { SidebarNav, type NavDestination } from "./components/SidebarNav";
 import { LanguageProvider, useLanguage } from "./context/LanguageContext";
 import { ThemeProvider } from "./context/ThemeContext";
 import { VoiceProvider, useVoice } from "./context/VoiceContext";
+import { useProductTour } from "./hooks/useProductTour";
 import type {
   HealthResponse,
   InstrumentOut,
@@ -21,7 +22,7 @@ import type {
 } from "./types/api";
 import { NAV_LABELS } from "./utils/beginnerGuide";
 
-function AppContent() {
+function AppContent({ autoTour }: { autoTour: boolean }) {
   const { language, setLanguage, t } = useLanguage();
   const {
     autoVoiceEnabled,
@@ -29,6 +30,7 @@ function AppContent() {
     liveAnnouncement,
     livePriority,
     speak,
+    announce,
     stop,
     speakCurrentPage,
   } = useVoice();
@@ -121,10 +123,23 @@ function AppContent() {
     else if (tab === "AUDIT") setActiveNav("EVIDENCE_AUDIT");
   }
 
+  const { startTour, isTourActive, stopTour } = useProductTour({
+    autoTour,
+    activeNav,
+    language,
+    dict: t,
+    onNavigate: handleSelectNav,
+    onChangeLanguage: setLanguage,
+    autoVoiceEnabled,
+    speak,
+    announce,
+    stopVoice: stop,
+  });
+
   // Global keyboard shortcuts for blind & low-vision users
   useEffect(() => {
     const onKeyDown = (e: KeyboardEvent) => {
-      if (e.key === "Escape" && !showAuthModal && !showA11yModal) {
+      if (e.key === "Escape" && !showAuthModal && !showA11yModal && !isTourActive) {
         stop();
         return;
       }
@@ -176,6 +191,7 @@ function AppContent() {
   }, [
     autoVoiceEnabled,
     handleSelectNav,
+    isTourActive,
     language,
     setAutoVoiceEnabled,
     setLanguage,
@@ -220,7 +236,10 @@ function AppContent() {
       <Header
         activeSection={activeSection}
         user={user}
-        onOpenAuth={() => setShowAuthModal(true)}
+        onOpenAuth={() => {
+          stopTour();
+          setShowAuthModal(true);
+        }}
         onLogout={() => void handleLogout()}
         health={health}
         reliability={reliability}
@@ -228,7 +247,11 @@ function AppContent() {
         language={language}
         onChangeLanguage={setLanguage}
         onSpeakPage={() => speakCurrentPage(language)}
-        onOpenAccessibility={() => setShowA11yModal(true)}
+        onOpenAccessibility={() => {
+          stopTour();
+          setShowA11yModal(true);
+        }}
+        onStartTour={startTour}
       />
 
       <div className="app-workspace">
@@ -263,6 +286,10 @@ function AppContent() {
                 selectedInstrumentId={selectedInstrumentId}
                 onSelectInstrument={setSelectedInstrumentId}
                 onInspectEvidence={handleInspectEvidence}
+                onOpenPaperTrading={(id) => {
+                  setSelectedInstrumentId(id);
+                  handleSelectNav("PAPER_TRADING");
+                }}
                 user={user}
                 onOpenAuth={() => setShowAuthModal(true)}
                 reliability={reliability}
@@ -324,12 +351,12 @@ function AppContent() {
   );
 }
 
-export function App() {
+export function App({ autoTour = import.meta.env.MODE !== "test" }: { autoTour?: boolean } = {}) {
   return (
     <ThemeProvider>
       <LanguageProvider>
         <VoiceProvider>
-          <AppContent />
+          <AppContent autoTour={autoTour} />
         </VoiceProvider>
       </LanguageProvider>
     </ThemeProvider>

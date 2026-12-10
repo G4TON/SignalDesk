@@ -248,7 +248,7 @@ export function SectionEvidence({
 
   return (
     <section className="stack-md" aria-labelledby="evidence-heading">
-      <div className="panel stack-md">
+      <div className="panel stack-md" data-tour="evidence-header">
         <div className="split-row">
           <div>
             <h2 id="evidence-heading" className="section-title">
@@ -296,7 +296,7 @@ export function SectionEvidence({
           ) : null}
         </div>
 
-        <div className="subtabs" role="tablist" aria-label="Research Views">
+        <div className="subtabs" role="tablist" aria-label="Research Views" data-tour="evidence-subtabs">
           <button
             ref={(el) => {
               subtabRefs.current[0] = el;
@@ -379,17 +379,19 @@ export function SectionEvidence({
           aria-labelledby="subtab-claims"
           className="stack-md"
         >
-          <SubmitClaimPanel
-            instrumentId={activeInstrumentId}
-            user={user}
-            onOpenAuth={onOpenAuth}
-            onSubmitted={async (rerunAfter) => {
-              if (rerunAfter) await handleGenerateDebate();
-              await loadEvidenceAndDebate();
-            }}
-          />
+          <div data-tour="submit-claim-panel">
+            <SubmitClaimPanel
+              instrumentId={activeInstrumentId}
+              user={user}
+              onOpenAuth={onOpenAuth}
+              onSubmitted={async (rerunAfter) => {
+                if (rerunAfter) await handleGenerateDebate();
+                await loadEvidenceAndDebate();
+              }}
+            />
+          </div>
 
-          <div className="inline-form">
+          <div className="inline-form" data-tour="claims-filters">
             <div className="field" style={{ minWidth: 150 }}>
               <label htmlFor="ev-factual-filter">{t.evidence.factualFilter}</label>
               <select

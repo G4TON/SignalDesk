@@ -91,7 +91,7 @@ export function AuditReliabilityPanel({
 
   return (
     <div className="stack-md">
-      <div className="panel stack-md">
+      <div className="panel stack-md" data-tour="audit-scorecard">
         <div className="split-row">
           <div className="row-wrap">
             <h3 className="card-title">{t.audit.heading}</h3>
@@ -181,7 +181,7 @@ export function AuditReliabilityPanel({
         {evalFeedback ? <div className="small muted">{evalFeedback}</div> : null}
       </div>
 
-      <div className="panel stack-md">
+      <div className="panel stack-md" data-tour="audit-log">
         <div className="split-row">
           <div className="row-wrap">
             <h3 className="card-title">{t.audit.trailHeading}</h3>

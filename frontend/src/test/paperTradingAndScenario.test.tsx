@@ -3,7 +3,7 @@ import userEvent from "@testing-library/user-event";
 import { describe, expect, it, vi } from "vitest";
 import { api } from "../api/endpoints";
 import { SectionEvidence } from "../components/SectionEvidence";
-import { SectionSignals } from "../components/SectionSignals";
+import { SectionPaperTrading } from "../components/SectionPaperTrading";
 import type {
   ForecastOut,
   InstrumentOut,
@@ -189,14 +189,13 @@ describe("Paper Trading & Evidence Sub-Tabs", () => {
     });
 
     render(
-      <SectionSignals
+      <SectionPaperTrading
         instruments={instruments}
         selectedInstrumentId="NSE:TCS"
         onSelectInstrument={vi.fn()}
-        onInspectEvidence={vi.fn()}
+        onInspectSignals={vi.fn()}
         user={signedInUser}
         onOpenAuth={vi.fn()}
-        reliability={null}
       />,
     );
 

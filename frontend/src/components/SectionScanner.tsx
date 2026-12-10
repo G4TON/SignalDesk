@@ -260,7 +260,7 @@ export function SectionScanner({
           ) : null}
         </div>
 
-        <div className="inline-form">
+        <div className="inline-form" data-tour="scanner-controls">
           <div className="field" style={{ minWidth: 130 }}>
             <label htmlFor="scan-horizon">{t.scanner.horizon}</label>
             <select
@@ -295,6 +295,7 @@ export function SectionScanner({
 
           <button
             type="button"
+            data-tour="scanner-cta"
             className="btn btn-primary btn-lg"
             onClick={() => void handleRunScan()}
             disabled={scanning}

@@ -226,7 +226,7 @@ export function ScenarioComparisonPanel({
       : "";
 
   return (
-    <div className="panel stack-md">
+    <div className="panel stack-md" data-tour="scenario-panel">
       <div className="split-row">
         <div className="row-wrap">
           <Sparkles size={18} className="text-scenario" aria-hidden="true" />
@@ -261,7 +261,7 @@ export function ScenarioComparisonPanel({
             </div>
           ) : null}
 
-          <div className="grid-2">
+          <div className="grid-2" data-tour="scenario-compare">
             <div className="panel-elevated stack-sm">
               <div className="split-row">
                 <strong>{t.scenarios.baselineProtected}</strong>
@@ -410,7 +410,7 @@ export function ScenarioComparisonPanel({
             </div>
           </div>
 
-          <div className="grid-2">
+          <div className="grid-2" data-tour="scenario-create">
             <form className="panel-elevated stack-sm" onSubmit={handleCreateScenario}>
               <h4 className="card-title">{t.scenarios.newScenario}</h4>
               <div className="field">
@@ -476,7 +476,7 @@ export function ScenarioComparisonPanel({
             </form>
 
             {activeScenario ? (
-              <div className="panel-elevated stack-sm">
+              <div className="panel-elevated stack-sm" data-tour="scenario-shock">
                 <h4 className="card-title">{t.scenarios.shockHeading}</h4>
                 <form className="stack-sm" onSubmit={handleApplyShock}>
                   <div className="grid-2">

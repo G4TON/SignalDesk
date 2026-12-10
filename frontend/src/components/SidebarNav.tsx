@@ -63,7 +63,11 @@ export function SidebarNav({ activeNav, onSelectNav }: SidebarNavProps) {
   }
 
   return (
-    <aside className="sidebar-nav glass-surface" aria-label="Primary Navigation">
+    <aside
+      className="sidebar-nav glass-surface"
+      aria-label="Primary Navigation"
+      data-tour="sidebar-nav"
+    >
       <nav role="tablist" aria-orientation="vertical" aria-label="Workspace Sections" className="sidebar-list">
         <div className="sidebar-group-label">{t.header.navGroupMain}</div>
 
@@ -147,6 +151,7 @@ export function SidebarNav({ activeNav, onSelectNav }: SidebarNavProps) {
             tabRefs.current[4] = el;
           }}
           id="tab-nav-debate"
+          data-tour="sidebar-research-links"
           type="button"
           role="tab"
           className="sidebar-tab sidebar-tab-sub"

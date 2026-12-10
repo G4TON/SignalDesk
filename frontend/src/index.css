@@ -1096,3 +1096,258 @@ html {
     transform: none;
   }
 }
+
+/* Driver.js Interactive Guided Product Tour */
+.driver-overlay {
+  z-index: 9998 !important;
+}
+
+.driver-active .driver-overlay,
+.driver-active .driver-overlay path {
+  pointer-events: none !important;
+}
+
+.signaldesk-tour-popover.driver-popover {
+  z-index: 10000 !important;
+  max-width: min(360px, calc(100vw - 24px));
+  min-width: min(270px, calc(100vw - 24px));
+  padding: 18px 18px 14px;
+  border-radius: 16px;
+  background: rgba(15, 17, 23, 0.94);
+  backdrop-filter: blur(18px) saturate(160%);
+  -webkit-backdrop-filter: blur(18px) saturate(160%);
+  border: 1px solid var(--border-strong);
+  box-shadow: 0 22px 54px rgba(0, 0, 0, 0.72), var(--glass-specular);
+  color: var(--text-primary);
+  font-family: inherit;
+}
+
+[data-theme="light"] .signaldesk-tour-popover.driver-popover {
+  background: rgba(255, 255, 255, 0.96);
+  border-color: rgba(15, 23, 42, 0.16);
+  box-shadow: 0 20px 44px rgba(15, 23, 42, 0.18);
+  color: #0f172a;
+}
+
+.signaldesk-tour-popover .signaldesk-tour-lang-switch {
+  display: inline-flex;
+  align-items: center;
+  gap: 2px;
+  padding: 2px;
+  margin-bottom: 10px;
+  border-radius: 999px;
+  background: var(--bg-subtle);
+  border: 1px solid var(--border-subtle);
+}
+
+.signaldesk-tour-popover .signaldesk-tour-lang-pill {
+  padding: 3px 10px;
+  border-radius: 999px;
+  border: none;
+  font-family: inherit;
+  font-size: 11.5px;
+  font-weight: 600;
+  line-height: 1.3;
+  text-shadow: none !important;
+  cursor: pointer;
+  background: transparent;
+  color: var(--text-muted);
+  transition: background 140ms ease, color 140ms ease;
+}
+
+.signaldesk-tour-popover .signaldesk-tour-lang-pill.active {
+  background: var(--accent-primary-bg);
+  color: var(--accent-primary);
+}
+
+.signaldesk-tour-popover .signaldesk-tour-lang-pill:hover,
+.signaldesk-tour-popover .signaldesk-tour-lang-pill:focus-visible {
+  color: var(--text-primary);
+  outline: 2px solid var(--accent-primary);
+  outline-offset: 1px;
+}
+
+[data-theme="light"] .signaldesk-tour-popover .signaldesk-tour-lang-switch {
+  background: #f1f5f9;
+  border-color: rgba(15, 23, 42, 0.14);
+}
+
+[data-theme="light"] .signaldesk-tour-popover .signaldesk-tour-lang-pill {
+  color: #475569;
+}
+
+[data-theme="light"] .signaldesk-tour-popover .signaldesk-tour-lang-pill.active {
+  background: #ffffff;
+  color: #0284c7;
+  box-shadow: 0 1px 2px rgba(15, 23, 42, 0.1);
+}
+
+.signaldesk-tour-popover .driver-popover-title {
+  font-size: 15.5px;
+  font-weight: 700;
+  line-height: 1.35;
+  color: var(--text-primary);
+  padding-right: 26px;
+  margin-bottom: 6px;
+}
+
+[data-theme="light"] .signaldesk-tour-popover .driver-popover-title {
+  color: #0f172a;
+}
+
+.signaldesk-tour-popover .driver-popover-description {
+  font-size: 13.5px;
+  line-height: 1.55;
+  color: var(--text-secondary);
+}
+
+[data-theme="light"] .signaldesk-tour-popover .driver-popover-description {
+  color: #334155;
+}
+
+.signaldesk-tour-popover .driver-popover-close-btn {
+  top: 12px;
+  right: 12px;
+  width: 28px;
+  height: 28px;
+  border-radius: 999px;
+  color: var(--text-muted);
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  text-shadow: none !important;
+  transition: background 140ms ease, color 140ms ease;
+}
+
+.signaldesk-tour-popover .driver-popover-close-btn:hover,
+.signaldesk-tour-popover .driver-popover-close-btn:focus-visible {
+  background: var(--bg-subtle);
+  color: var(--text-primary);
+  outline: 2px solid var(--accent-primary);
+  outline-offset: 1px;
+}
+
+.signaldesk-tour-popover .driver-popover-footer {
+  margin-top: 14px;
+  padding-top: 12px;
+  border-top: 1px solid var(--border-subtle);
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+}
+
+.signaldesk-tour-popover .driver-popover-progress-text {
+  font-size: 11.5px;
+  font-weight: 600;
+  letter-spacing: 0.02em;
+  color: var(--accent-primary);
+  white-space: nowrap;
+}
+
+.signaldesk-tour-popover .driver-popover-navigation-btns {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 6px;
+  margin-left: auto;
+}
+
+.signaldesk-tour-popover .driver-popover-navigation-btns button,
+.signaldesk-tour-popover .signaldesk-tour-skip-btn {
+  padding: 6px 12px;
+  border-radius: 9px;
+  font-family: inherit;
+  font-size: 12.5px;
+  font-weight: 600;
+  line-height: 1.25;
+  text-shadow: none !important;
+  cursor: pointer;
+  border: 1px solid var(--border-subtle);
+  transition: background 140ms ease, border-color 140ms ease, color 140ms ease;
+}
+
+.signaldesk-tour-popover .signaldesk-tour-skip-btn {
+  background: transparent;
+  color: var(--text-muted);
+  border-color: transparent;
+  padding: 6px 8px;
+}
+
+.signaldesk-tour-popover .signaldesk-tour-skip-btn:hover,
+.signaldesk-tour-popover .signaldesk-tour-skip-btn:focus-visible {
+  color: var(--text-primary);
+  background: var(--row-hover-bg);
+}
+
+.signaldesk-tour-popover .driver-popover-prev-btn {
+  background: var(--bg-subtle);
+  color: var(--text-primary);
+  border-color: var(--border-subtle);
+}
+
+[data-theme="light"] .signaldesk-tour-popover .driver-popover-prev-btn {
+  background: #f1f5f9;
+  color: #0f172a;
+  border-color: rgba(15, 23, 42, 0.14);
+}
+
+.signaldesk-tour-popover .driver-popover-next-btn {
+  background: var(--primary-btn-bg);
+  color: var(--primary-btn-text);
+  border-color: var(--primary-btn-border);
+}
+
+[data-theme="light"] .signaldesk-tour-popover .driver-popover-next-btn {
+  background: #0f172a;
+  color: #ffffff;
+  border-color: #0f172a;
+}
+
+.signaldesk-tour-popover .driver-popover-navigation-btns button:focus-visible,
+.signaldesk-tour-popover .signaldesk-tour-skip-btn:focus-visible {
+  outline: 2px solid var(--accent-primary);
+  outline-offset: 2px;
+}
+
+.signaldesk-tour-popover .driver-popover-arrow-side-left {
+  border-left-color: rgba(15, 17, 23, 0.94);
+}
+.signaldesk-tour-popover .driver-popover-arrow-side-right {
+  border-right-color: rgba(15, 17, 23, 0.94);
+}
+.signaldesk-tour-popover .driver-popover-arrow-side-top {
+  border-top-color: rgba(15, 17, 23, 0.94);
+}
+.signaldesk-tour-popover .driver-popover-arrow-side-bottom {
+  border-bottom-color: rgba(15, 17, 23, 0.94);
+}
+
+[data-theme="light"] .signaldesk-tour-popover .driver-popover-arrow-side-left {
+  border-left-color: rgba(255, 255, 255, 0.96);
+}
+[data-theme="light"] .signaldesk-tour-popover .driver-popover-arrow-side-right {
+  border-right-color: rgba(255, 255, 255, 0.96);
+}
+[data-theme="light"] .signaldesk-tour-popover .driver-popover-arrow-side-top {
+  border-top-color: rgba(255, 255, 255, 0.96);
+}
+[data-theme="light"] .signaldesk-tour-popover .driver-popover-arrow-side-bottom {
+  border-bottom-color: rgba(255, 255, 255, 0.96);
+}
+
+@media (max-width: 640px) {
+  .signaldesk-tour-popover.driver-popover {
+    padding: 14px 14px 12px;
+    border-radius: 14px;
+  }
+  .signaldesk-tour-popover .driver-popover-footer {
+    flex-direction: column;
+    align-items: stretch;
+  }
+  .signaldesk-tour-popover .driver-popover-navigation-btns {
+    margin-left: 0;
+    justify-content: flex-end;
+  }
+}

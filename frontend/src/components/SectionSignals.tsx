@@ -9,12 +9,9 @@ import type {
   InstrumentOut,
   MarketDataRecordOut,
   ModelReliabilityResponse,
-  PaperPortfolioOut,
-  PaperTradeOut,
   ReturnDefinition,
   RunScope,
   SignalOut,
-  UserPublic,
 } from "../types/api";
 import {
   BEGINNER_GLOSSARY,
@@ -37,7 +34,6 @@ import { EmptyStatePanel, ErrorBanner, LoadingPanel } from "./EmptyErrorState";
 import { PriceForecastChart } from "./PriceForecastChart";
 import { RunScopeBadge, SignalStateBadge } from "./StatusBadges";
 import { VoiceBriefingButton } from "./VoiceBriefingButton";
-import { PaperTradingPanel } from "./signals/PaperTradingPanel";
 import { SignalRulesAccordion } from "./signals/SignalRulesAccordion";
 
 interface SectionSignalsProps {
@@ -45,23 +41,23 @@ interface SectionSignalsProps {
   selectedInstrumentId: string;
   onSelectInstrument: (instrumentId: string) => void;
   onInspectEvidence: (instrumentId: string) => void;
-  user: UserPublic | null;
-  onOpenAuth: () => void;
+  onOpenPaperTrading?: (instrumentId: string) => void;
+  user?: unknown;
+  onOpenAuth?: () => void;
   reliability: ModelReliabilityResponse | null;
   language?: AppLanguage;
 }
 
 /**
  * Section B — Backend-driven BUY/SELL signals, INR price projections,
- * position sizing, beginner term guide, voice briefings, and manual paper trading.
+ * position sizing, beginner term guide, and voice briefings.
  */
 export function SectionSignals({
   instruments,
   selectedInstrumentId,
   onSelectInstrument,
   onInspectEvidence,
-  user,
-  onOpenAuth,
+  onOpenPaperTrading,
   reliability,
   language: langProp,
 }: SectionSignalsProps) {
@@ -87,11 +83,7 @@ export function SectionSignals({
   const [rerunning, setRerunning] = useState(false);
   const [rerunError, setRerunError] = useState<string | null>(null);
 
-  const [portfolios, setPortfolios] = useState<PaperPortfolioOut[]>([]);
-  const [selectedPortfolioId, setSelectedPortfolioId] = useState<string>("");
-  const [trades, setTrades] = useState<PaperTradeOut[]>([]);
   const signalsReqIdRef = useRef(0);
-  const tradesReqIdRef = useRef(0);
 
   const fetchSignals = useCallback(async () => {
     const reqId = ++signalsReqIdRef.current;
@@ -167,47 +159,6 @@ export function SectionSignals({
     };
   }, [selectedSignal?.signal_id, selectedSignal?.forecast_id, selectedSignal?.instrument_id, t.signals.detailErrorTitle]);
 
-  const loadPortfolios = useCallback(async () => {
-    if (!user) {
-      setPortfolios([]);
-      setSelectedPortfolioId("");
-      setTrades([]);
-      return;
-    }
-    const reqId = ++tradesReqIdRef.current;
-    try {
-      const list = await api.listPortfolios();
-      if (reqId !== tradesReqIdRef.current) return;
-      setPortfolios(list);
-      const targetPid =
-        selectedPortfolioId && list.some((p) => p.portfolio_id === selectedPortfolioId)
-          ? selectedPortfolioId
-          : list[0]?.portfolio_id ?? "";
-      setSelectedPortfolioId(targetPid);
-      if (targetPid) {
-        const trList = await api.listPortfolioTrades(targetPid);
-        if (reqId === tradesReqIdRef.current) setTrades(trList);
-      }
-    } catch {
-      // Keep UI usable
-    }
-  }, [user, selectedPortfolioId]);
-
-  useEffect(() => {
-    void loadPortfolios();
-  }, [user]);
-
-  async function handleSelectPortfolio(pid: string) {
-    setSelectedPortfolioId(pid);
-    const reqId = ++tradesReqIdRef.current;
-    try {
-      const trList = await api.listPortfolioTrades(pid);
-      if (reqId === tradesReqIdRef.current) setTrades(trList);
-    } catch {
-      if (reqId === tradesReqIdRef.current) setTrades([]);
-    }
-  }
-
   async function handleRerunAnalysis() {
     const instId = selectedSignal?.instrument_id ?? selectedInstrumentId;
     if (!instId) return;
@@ -236,9 +187,6 @@ export function SectionSignals({
     }
   }
 
-  const activePortfolio =
-    portfolios.find((p) => p.portfolio_id === selectedPortfolioId) ?? portfolios[0] ?? null;
-
   useEffect(() => {
     registerPageNarrator(() =>
       buildPageBriefSignals(
@@ -246,13 +194,12 @@ export function SectionSignals({
         selectedInstrument?.company_name,
         forecast,
         marketData,
-        activePortfolio,
+        null,
         language,
       ),
     );
     return () => registerPageNarrator(null);
   }, [
-    activePortfolio,
     forecast,
     language,
     marketData,
@@ -283,7 +230,7 @@ export function SectionSignals({
         </div>
       ) : null}
 
-      <div className="panel stack-sm">
+      <div className="panel stack-sm" data-tour="signals-controls">
         <div className="split-row">
           <div>
             <h2 id="signals-heading" className="section-title">
@@ -494,7 +441,7 @@ export function SectionSignals({
                 <ErrorBanner title={t.signals.detailErrorTitle} message={detailError} />
               ) : null}
 
-              <div className="panel stack-md">
+              <div className="panel stack-md" data-tour="signals-plan">
                 <div className="split-row">
                   <div>
                     <div className="row-wrap">
@@ -515,7 +462,7 @@ export function SectionSignals({
                       </span>
                     </div>
                   </div>
-                  <div className="row-wrap">
+                  <div className="row-wrap" data-tour="signals-actions">
                     <VoiceBriefingButton
                       text={buildSignalVoiceBrief(
                         selectedSignal,
@@ -532,6 +479,15 @@ export function SectionSignals({
                     >
                       {t.signals.seeEvidenceBtn} <ArrowRight size={13} aria-hidden="true" />
                     </button>
+                    {onOpenPaperTrading ? (
+                      <button
+                        type="button"
+                        className="btn btn-sm btn-primary"
+                        onClick={() => onOpenPaperTrading(selectedSignal.instrument_id)}
+                      >
+                        {t.header.tabs.paperTrading} <ArrowRight size={13} aria-hidden="true" />
+                      </button>
+                    ) : null}
                   </div>
                 </div>
 
@@ -620,13 +576,15 @@ export function SectionSignals({
                 </div>
               </div>
 
-              {detailLoading ? (
-                <LoadingPanel label={t.signals.loadingChart} />
-              ) : (
-                <PriceForecastChart forecast={forecast} marketData={marketData} />
-              )}
+              <div data-tour="signals-chart">
+                {detailLoading ? (
+                  <LoadingPanel label={t.signals.loadingChart} />
+                ) : (
+                  <PriceForecastChart forecast={forecast} marketData={marketData} />
+                )}
+              </div>
 
-              <div className="grid-2">
+              <div className="stack-md">
                 <div className="panel stack-md">
                   <h4 className="card-title">{t.signals.breakdownTitle}</h4>
                   <div className="metrics-grid">
@@ -658,9 +616,7 @@ export function SectionSignals({
                     <div className="metric-tile">
                       <div className="metric-label">{t.signals.virtualCapital}</div>
                       <div className="metric-value small mono">
-                        {activePortfolio
-                          ? formatInr(activePortfolio.initial_capital)
-                          : t.signals.signInPrompt}
+                        {formatInr(1_000_000)}
                       </div>
                     </div>
                   </div>
@@ -692,17 +648,6 @@ export function SectionSignals({
                     </div>
                   </details>
                 </div>
-
-                <PaperTradingPanel
-                  user={user}
-                  selectedSignal={selectedSignal}
-                  portfolios={portfolios}
-                  selectedPortfolioId={selectedPortfolioId}
-                  trades={trades}
-                  onSelectPortfolio={(pid) => void handleSelectPortfolio(pid)}
-                  onTradeSubmitted={loadPortfolios}
-                  onOpenAuth={onOpenAuth}
-                />
               </div>
             </div>
           ) : null}

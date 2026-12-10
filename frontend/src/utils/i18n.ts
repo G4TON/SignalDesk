@@ -42,6 +42,8 @@ export interface UiDictionary {
     hindiVoiceHint: string;
     themeLight: string;
     themeDark: string;
+    takeTourBtn: string;
+    replayTourLabel: string;
     navGroupMain: string;
     navGroupResearch: string;
     tabs: {
@@ -477,6 +479,49 @@ export interface UiDictionary {
     doneBtn: string;
     shortcuts: Array<{ keys: string; desc: string }>;
   };
+  tour: {
+    nextBtn: string;
+    prevBtn: string;
+    doneBtn: string;
+    skipBtn: string;
+    switchLangBtn: string;
+    switchLangLabel: string;
+    fullAppTourBtn: string;
+    progressText: string;
+    closeLabel: string;
+    welcomeAnnouncement: string;
+    steps: {
+      sidebar: { title: string; description: string };
+      utilities: { title: string; description: string };
+      scannerControls: { title: string; description: string };
+      scannerCta: { title: string; description: string };
+      signals: { title: string; description: string };
+      paperTrading: { title: string; description: string };
+      evidence: { title: string; description: string };
+      researchTabs: { title: string; description: string };
+    };
+    pages: {
+      signalsFilter: { title: string; description: string };
+      signalsPlan: { title: string; description: string };
+      signalsChart: { title: string; description: string };
+      signalsActions: { title: string; description: string };
+      paperWorkspace: { title: string; description: string };
+      paperOrder: { title: string; description: string };
+      paperChartLink: { title: string; description: string };
+      evidenceHeader: { title: string; description: string };
+      evidenceSubtabs: { title: string; description: string };
+      submitClaim: { title: string; description: string };
+      claimsFilters: { title: string; description: string };
+      debateHeader: { title: string; description: string };
+      debatePanel: { title: string; description: string };
+      debateActions: { title: string; description: string };
+      scenarioPanel: { title: string; description: string };
+      scenarioCompare: { title: string; description: string };
+      scenarioCreate: { title: string; description: string };
+      auditScorecard: { title: string; description: string };
+      auditLog: { title: string; description: string };
+    };
+  };
 }
 
 export const DICTIONARY: Record<AppLanguage, UiDictionary> = {
@@ -516,6 +561,8 @@ export const DICTIONARY: Record<AppLanguage, UiDictionary> = {
         "No OS Hindi speech voice detected — audible Hinglish voice fallback will be used while screen reader labels remain pure Hindi.",
       themeLight: "Light",
       themeDark: "Dark",
+      takeTourBtn: "Take a Tour",
+      replayTourLabel: "Replay guided product tour",
       navGroupMain: "Core Tools",
       navGroupResearch: "Research Tools",
       tabs: {
@@ -1053,6 +1100,157 @@ export const DICTIONARY: Record<AppLanguage, UiDictionary> = {
         { keys: "Left / Right Arrows", desc: "Move across tabs and inspect chart forecast days" },
       ],
     },
+    tour: {
+      nextBtn: "Next",
+      prevBtn: "Back",
+      doneBtn: "Finish",
+      skipBtn: "Skip Tour",
+      switchLangBtn: "हिंदी में देखें",
+      switchLangLabel: "Switch tutorial and interface language to Hindi",
+      fullAppTourBtn: "Full App Tour",
+      progressText: "Step {{current}} of {{total}}",
+      closeLabel: "Skip guided tour",
+      welcomeAnnouncement: "Guided product tour started. Use Next, Back, or Skip Tour.",
+      steps: {
+        sidebar: {
+          title: "Simple Left Navigation",
+          description:
+            "Switch anytime between finding opportunities, viewing buy/sell plans, practicing paper trading, and inspecting verified news evidence.",
+        },
+        utilities: {
+          title: "Hindi, Voice Guide & Theme Controls",
+          description:
+            "Switch the full app between English and हिंदी, turn on the Voice Guide for spoken explanations, toggle Dark/Light mode, or replay this tour anytime.",
+        },
+        scannerControls: {
+          title: "Pick Your Investment Timeframe",
+          description:
+            "Choose how long you want to track a stock (for example 7 days or 30 days) and how return is measured. Beginner defaults are ready to use.",
+        },
+        scannerCta: {
+          title: "One-Click Market Scanner",
+          description:
+            "Press Find Best Opportunity to scan verified NSE stocks. You get the top model-estimated pick, downside bound, and plain-English reasons.",
+        },
+        signals: {
+          title: "Buy / Sell Signals & Price Chart",
+          description:
+            "See clear action status (Buy Ready, Hold, Watch, or Exit), safe entry price range, profit target, stop-loss protection, and forecast chart.",
+        },
+        paperTrading: {
+          title: "Risk-Free Paper Trading",
+          description:
+            "Practice buying and selling with ₹10,00,000 virtual money before risking real savings. Track holdings, rules, and practice history here.",
+        },
+        evidence: {
+          title: "Verified Claims & What-If Check",
+          description:
+            "Inspect real sources behind every forecast, test custom market news, and protect yourself from fake or manipulated claims with two-step warnings.",
+        },
+        researchTabs: {
+          title: "AI Debate, Scenarios & Audit Trail",
+          description:
+            "Compare Bull vs. Bear vs. Judge arguments, test hypothetical What-If events cleanly apart from real facts, and review full track records. Press Finish to start!",
+        },
+      },
+      pages: {
+        signalsFilter: {
+          title: "Filter Signals by Stock & Mode",
+          description:
+            "Choose any stock and filter between Verified Baseline signals or your hypothetical What-If scenarios.",
+        },
+        signalsPlan: {
+          title: "Action Status & Safety Bounds",
+          description:
+            "See whether a stock is Buy Ready, Hold, Watch, or Exit, along with its safe entry price range, target, and stop-loss protection.",
+        },
+        signalsChart: {
+          title: "Projected Price Path (₹)",
+          description:
+            "Compare actual historical closing prices against the model forecast path and upper/lower risk band.",
+        },
+        signalsActions: {
+          title: "Verify News or Practice Trade",
+          description:
+            "Jump straight from a signal plan to check underlying evidence sources or practice buying in Paper Trading.",
+        },
+        paperWorkspace: {
+          title: "Select Stock for Practice Trading",
+          description:
+            "Pick any NSE stock to inspect its active entry range, profit goal, stop-loss level, and permitted practice share count.",
+        },
+        paperOrder: {
+          title: "₹10,00,000 Virtual Practice Order",
+          description:
+            "Sign in to practice BUY or SELL orders with virtual money. No real cash is used, and risky oversized trades are automatically flagged.",
+        },
+        paperChartLink: {
+          title: "Open Price Forecast Chart",
+          description:
+            "Switch back to the full chart and entry/exit rules for the selected stock in one click.",
+        },
+        evidenceHeader: {
+          title: "Company News & Source Quality",
+          description:
+            "Select a company to see total claims, independent original news sources, and filtered duplicate wire copies.",
+        },
+        evidenceSubtabs: {
+          title: "Four Transparent Research Views",
+          description:
+            "Move between verified Claims, 4-Agent AI Debate, isolated What-If Scenarios, and Historical Accuracy & Audit logs.",
+        },
+        submitClaim: {
+          title: "Test Any Market Headline Safely",
+          description:
+            "Paste a news headline or rumor here. SignalDesk checks factual support, detects hidden prompt injection, and requires two-step warnings for fake claims.",
+        },
+        claimsFilters: {
+          title: "Separate Facts, Disputes & Security",
+          description:
+            "Filter claims independently by Factual status, Official Denial/Dispute status, and Security screening status.",
+        },
+        debateHeader: {
+          title: "Company & Live Re-Analysis",
+          description:
+            "Pick a company and run a fresh multi-agent debate anytime after reviewing new verified news.",
+        },
+        debatePanel: {
+          title: "Bull, Bear, Risk & Judge Agents",
+          description:
+            "Read both sides clearly: why the stock might rise (Bull), why it could fall (Bear), risk metrics, and the balanced Judge verdict.",
+        },
+        debateActions: {
+          title: "Listen or Try a What-If Scenario",
+          description:
+            "Listen to a beginner voice summary or jump to What-If Scenarios to see how the debate shifts under a hypothetical shock.",
+        },
+        scenarioPanel: {
+          title: "Isolated Sandbox (Protected Facts)",
+          description:
+            "Real Baseline research always stays safe here. Hypothetical events never contaminate verified buy/sell signals.",
+        },
+        scenarioCompare: {
+          title: "Baseline vs. Hypothetical Comparison",
+          description:
+            "Compare real verified forecasts on the left against your custom What-If scenario and price shock projections on the right.",
+        },
+        scenarioCreate: {
+          title: "Create Scenarios & Market Shocks",
+          description:
+            "Combine selected claims or test sudden market price/volatility shocks safely without affecting live decisions.",
+        },
+        auditScorecard: {
+          title: "Model Track Record & Drift Guard",
+          description:
+            "See how often past forecasts matched direction, whether uncertainty bounds held, and if drift protection is active.",
+        },
+        auditLog: {
+          title: "Confirmations & Immutable Audit Trail",
+          description:
+            "Inspect user confirmations, hypothetical overrides, and the tamper-evident hash chain of system decisions.",
+        },
+      },
+    },
   },
   hi: {
     common: {
@@ -1090,6 +1288,8 @@ export const DICTIONARY: Record<AppLanguage, UiDictionary> = {
         "सिस्टम में हिंदी वॉइस नहीं मिली — सुनने के लिए स्पष्ट हिंग्लिश वॉइस चलेगी और स्क्रीन रीडर पर शुद्ध हिंदी रहेगी।",
       themeLight: "सफ़ेद मोड",
       themeDark: "डार्क मोड",
+      takeTourBtn: "गाइड टूर देखें",
+      replayTourLabel: "वेबसाइट गाइड टूर दोबारा चलाएं",
       navGroupMain: "मुख्य उपकरण",
       navGroupResearch: "शोध एवं जांच",
       tabs: {
@@ -1628,6 +1828,157 @@ export const DICTIONARY: Record<AppLanguage, UiDictionary> = {
         { keys: "Alt + H", desc: "यह सुलभता और शॉर्टकट मदद विंडो खोलें या बंद करें" },
         { keys: "Left / Right Arrows", desc: "टैब बदलें और चार्ट की भविष्य की कीमतें सुनें" },
       ],
+    },
+    tour: {
+      nextBtn: "अगला",
+      prevBtn: "पीछे",
+      doneBtn: "समाप्त करें",
+      skipBtn: "टूर छोड़ें",
+      switchLangBtn: "Switch to EN",
+      switchLangLabel: "टूर और पूरी वेबसाइट को अंग्रेजी में बदलें",
+      fullAppTourBtn: "पूरा ऐप टूर",
+      progressText: "चरण {{current}} / {{total}}",
+      closeLabel: "गाइड टूर बंद करें",
+      welcomeAnnouncement: "वेबसाइट गाइड टूर शुरू हो गया है। अगला, पीछे या टूर छोड़ें चुनें।",
+      steps: {
+        sidebar: {
+          title: "आसान साइड नेविगेशन",
+          description:
+            "यहाँ से एक क्लिक में सर्वश्रेष्ठ शेयर खोजने, खरीद/बिक्री संकेत, अभ्यास पेपर ट्रेडिंग और प्रमाणित समाचार जांच पेज पर जाएं।",
+        },
+        utilities: {
+          title: "हिंदी भाषा, आवाज़ गाइड और थीम",
+          description:
+            "पूरी वेबसाइट को हिंदी या English में बदलें, बोलकर समझाने वाला आवाज़ गाइड चालू करें, डार्क/सफ़ेद मोड चुनें, या यह टूर फिर से देखें।",
+        },
+        scannerControls: {
+          title: "निवेश की समय-सीमा चुनें",
+          description:
+            "तय करें कि आप कितने दिनों (जैसे 7 या 30 दिन) के लिए शेयर परखना चाहते हैं। नए उपयोगकर्ताओं के लिए आसान विकल्प पहले से सेट हैं।",
+        },
+        scannerCta: {
+          title: "एक क्लिक में शेयर स्कैन करें",
+          description:
+            "प्रमाणित एनएसई शेयरों को परखने के लिए यह मुख्य बटन दबाएं। आपको सबसे बेहतर शेयर, संभावित जोखिम और आसान कारण दिखेंगे।",
+        },
+        signals: {
+          title: "खरीद / बिक्री संकेत और चार्ट",
+          description:
+            "यहाँ शेयर की स्थिति (खरीदें, रुकें, बेचें), सुरक्षित खरीद सीमा, मुनाफ़ा लक्ष्य, स्टॉप-लॉस सुरक्षा और भविष्य की कीमत का चार्ट दिखता है।",
+        },
+        paperTrading: {
+          title: "बिना जोखिम पेपर ट्रेडिंग अभ्यास",
+          description:
+            "असली पैसा लगाए बिना ₹10,00,000 वर्चुअल पूंजी से खरीद-बिक्री सीखें और अपने अभ्यास पोर्टफोलियो का रिकॉर्ड देखें।",
+        },
+        evidence: {
+          title: "प्रमाणित खबरें और तथ्य जांच",
+          description:
+            "हर अनुमान के पीछे के असली समाचार स्रोत देखें, नई खबर जांचने के लिए जोड़ें और दो-चरणीय चेतावनी से झूठी खबरों से बचें।",
+        },
+        researchTabs: {
+          title: "AI बहस, काल्पनिक परिदृश्य और ऑडिट",
+          description:
+            "तेज़ी बनाम मंदी एजेंट की बहस समझें, काल्पनिक घटनाओं का अलग से परीक्षण करें और पूरा सटीकता रिकॉर्ड देखें। शुरू करने के लिए समाप्त दबाएं!",
+        },
+      },
+      pages: {
+        signalsFilter: {
+          title: "शेयर और मोड के अनुसार संकेत चुनें",
+          description:
+            "कोई भी शेयर चुनें और प्रमाणित वास्तविक संकेतों या अपने काल्पनिक परिदृश्यों के बीच फ़िल्टर करें।",
+        },
+        signalsPlan: {
+          title: "खरीद / बिक्री स्थिति और सुरक्षा नियम",
+          description:
+            "देखें कि शेयर अभी खरीदें, रोकें, इंतज़ार करें या बेचें स्थिति में है, साथ ही सुरक्षित खरीद कीमत, लक्ष्य और स्टॉप-लॉस देखें।",
+        },
+        signalsChart: {
+          title: "भविष्य की अनुमानित कीमत का चार्ट (₹)",
+          description:
+            "पिछली वास्तविक कीमतों के साथ मॉडल का केंद्रीय अनुमान और ऊपर-नीचे का जोखिम दायरा साफ़ देखें।",
+        },
+        signalsActions: {
+          title: "प्रमाण जांचें या पेपर ट्रेड अभ्यास करें",
+          description:
+            "इसी शेयर की खबरें देखने के लिए शोध पेज पर जाएं या वर्चुअल पूंजी से खरीदने के लिए पेपर ट्रेडिंग खोलें।",
+        },
+        paperWorkspace: {
+          title: "अभ्यास के लिए शेयर चुनें",
+          description:
+            "कोई भी एनएसई शेयर चुनकर उसकी खरीद सीमा, मुनाफ़ा लक्ष्य, स्टॉप-लॉस और अनुमत अभ्यास मात्रा देखें।",
+        },
+        paperOrder: {
+          title: "₹10,00,000 वर्चुअल अभ्यास ऑर्डर",
+          description:
+            "असली पैसा लगाए बिना BUY या SELL का अभ्यास करने के लिए साइन इन करें। अधिक जोखिम वाले ऑर्डर पर सिस्टम तुरंत चेतावनी देता है।",
+        },
+        paperChartLink: {
+          title: "पूरा कीमत चार्ट देखें",
+          description:
+            "एक क्लिक में चुने हुए शेयर के पूरे चार्ट और खरीद/बिक्री नियमों पर वापस जाएं।",
+        },
+        evidenceHeader: {
+          title: "कंपनी की खबरें और स्रोत गुणवत्ता",
+          description:
+            "कंपनी चुनकर देखें कि कुल कितने दावे हैं, कितने स्वतंत्र मूल समाचार स्रोत हैं और कितनी नक़ली/दोहराई गई प्रतियां हैं।",
+        },
+        evidenceSubtabs: {
+          title: "चार पारदर्शी शोध विभाग",
+          description:
+            "प्रमाणित समाचार, 4-एजेंट AI बहस, काल्पनिक परिदृश्य और सटीकता ऑडिट के बीच आसानी से बदलें।",
+        },
+        submitClaim: {
+          title: "कोई भी नई खबर सुरक्षित जांचें",
+          description:
+            "अपनी खबर या चर्चा यहाँ डालें। सिस्टम तथ्यों की जांच करता है, छिपे हैक निर्देश रोकता है और झूठी खबर पर दो-चरणीय चेतावनी देता है।",
+        },
+        claimsFilters: {
+          title: "तथ्य, विवाद और सुरक्षा अलग-अलग देखें",
+          description:
+            "समाचारों को प्रमाणित/अप्रमाणित, आधिकारिक खंडन और सुरक्षा जांच के आधार पर अलग-अलग फ़िल्टर करें।",
+        },
+        debateHeader: {
+          title: "कंपनी चुनें और विश्लेषण ताज़ा करें",
+          description:
+            "नई प्रमाणित खबरें जोड़ने के बाद किसी भी समय 4-एजेंट AI बहस दोबारा चलाएं।",
+        },
+        debatePanel: {
+          title: "तेज़ी, मंदी, जोखिम और निर्णायक एजेंट",
+          description:
+            "दोनों पक्ष आसान भाषा में पढ़ें: शेयर क्यों बढ़ सकता है (तेज़ी), क्या खतरा है (मंदी), जोखिम स्कोर और अंतिम निष्कर्ष।",
+        },
+        debateActions: {
+          title: "आवाज़ में सुनें या काल्पनिक जांच करें",
+          description:
+            "पूरी बहस आवाज़ गाइड से सुनें या काल्पनिक परिदृश्य में जाकर देखें कि किसी नई घटना से नतीजा कैसे बदलता है।",
+        },
+        scenarioPanel: {
+          title: "सुरक्षित काल्पनिक सैंडबॉक्स",
+          description:
+            "आपके काल्पनिक परीक्षण यहाँ अलग रहते हैं — असली प्रमाणित खरीद/बिक्री संकेतों पर इनका कोई असर नहीं पड़ता।",
+        },
+        scenarioCompare: {
+          title: "असली बनाम काल्पनिक तुलना",
+          description:
+            "बाईं तरफ सुरक्षित असली अनुमान और दाईं तरफ अपने काल्पनिक परिदृश्य व बाज़ार झटके का अंतर तुलना करें।",
+        },
+        scenarioCreate: {
+          title: "नया परिदृश्य और झटका परीक्षण",
+          description:
+            "चुने गए दावों या कीमत में अचानक गिरावट/तेज़ी का सुरक्षित परीक्षण करें बिना असली डेटा बदले।",
+        },
+        auditScorecard: {
+          title: "मॉडल सटीकता और ड्रिफ्ट सुरक्षा",
+          description:
+            "देखें कि पिछले अनुमान दिशा में कितने सही रहे और क्या सटीकता सुरक्षा गार्ड सक्रिय है।",
+        },
+        auditLog: {
+          title: "उपयोगकर्ता पुष्टि और छेड़छाड़-रहित ऑडिट",
+          description:
+            "अपनी पिछली पुष्टियां और हर सिस्टम निर्णय का सुरक्षित हैश-चेन रिकॉर्ड यहाँ देखें।",
+        },
+      },
     },
   },
 };

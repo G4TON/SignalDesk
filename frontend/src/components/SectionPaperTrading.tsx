@@ -152,7 +152,7 @@ export function SectionPaperTrading({
 
   return (
     <section className="stack-md" aria-labelledby="paper-workspace-heading">
-      <div className="panel stack-md">
+      <div className="panel stack-md" data-tour="paper-workspace">
         <div className="split-row">
           <div>
             <div className="row-wrap">
@@ -169,6 +169,7 @@ export function SectionPaperTrading({
             <button
               type="button"
               className="btn btn-sm"
+              data-tour="paper-chart-link"
               onClick={() => onInspectSignals(activeInstId)}
             >
               {t.paperTrading.viewChartBtn} <ArrowRight size={13} aria-hidden="true" />
@@ -248,16 +249,18 @@ export function SectionPaperTrading({
             </div>
           </div>
 
-          <PaperTradingPanel
-            user={user}
-            selectedSignal={activeSignal}
-            portfolios={portfolios}
-            selectedPortfolioId={selectedPortfolioId}
-            trades={trades}
-            onSelectPortfolio={(pid) => void handleSelectPortfolio(pid)}
-            onTradeSubmitted={loadPortfolios}
-            onOpenAuth={onOpenAuth}
-          />
+          <div data-tour="paper-order-panel">
+            <PaperTradingPanel
+              user={user}
+              selectedSignal={activeSignal}
+              portfolios={portfolios}
+              selectedPortfolioId={selectedPortfolioId}
+              trades={trades}
+              onSelectPortfolio={(pid) => void handleSelectPortfolio(pid)}
+              onTradeSubmitted={loadPortfolios}
+              onOpenAuth={onOpenAuth}
+            />
+          </div>
         </div>
       )}
     </section>

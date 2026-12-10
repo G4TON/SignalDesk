@@ -54,7 +54,7 @@ export function DebatePanel({
     scopeView === "SCENARIO" && scenarioForecast ? scenarioForecast : baselineForecast;
 
   return (
-    <div className="panel stack-md">
+    <div className="panel stack-md" data-tour="debate-panel">
       <div className="split-row">
         <div className="row-wrap">
           <Bot size={18} aria-hidden="true" />
@@ -62,7 +62,7 @@ export function DebatePanel({
             {t.debate.heading} ({instrumentId})
           </h3>
         </div>
-        <div className="row-wrap">
+        <div className="row-wrap" data-tour="debate-actions">
           {activeForecast ? (
             <VoiceBriefingButton
               text={buildDebateVoiceBrief(instrumentId, activeForecast, language)}
