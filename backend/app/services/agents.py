@@ -234,7 +234,7 @@ def _synthesize_with_gemini(
         "generationConfig": {
             "responseMimeType": "application/json",
             "temperature": 0.2,
-            "maxOutputTokens": 1500,
+            "maxOutputTokens": 2500,
             "thinkingConfig": {"thinkingLevel": "minimal"},
         },
     }
@@ -343,9 +343,20 @@ def _maybe_synthesize_llm_debate(
             logger.warning("Rejected LLM synthesis output failing safety/guardrail validation.")
             return None
         return syn
+    except httpx.HTTPStatusError as exc:
+        # Never expose keys or fail user research when optional LLM provider is unavailable
+        logger.warning(
+            "LLM synthesis HTTP %s (%s); using deterministic fallback.",
+            exc.response.status_code,
+            settings.llm_model,
+        )
+        return None
     except Exception as exc:
         # Never expose keys or fail user research when optional LLM provider is unavailable
-        logger.info("LLM synthesis unavailable (%s); using deterministic fallback.", type(exc).__name__)
+        logger.warning(
+            "LLM synthesis unavailable (%s); using deterministic fallback.",
+            type(exc).__name__,
+        )
         return None
 
 
@@ -593,3 +604,85 @@ def persist_agent_messages(
             )
         )
     db.flush()
+
+
+def enrich_forecast_debate_with_llm(
+    db: Session,
+    *,
+    forecast: Any,
+    instrument: Instrument,
+    snapshot: MarketSnapshot,
+) -> bool:
+    """Enrich an existing forecast's agent debate prose using the configured LLM provider.
+
+    Numeric tilts, probabilities, and return estimates are never modified.
+    Returns True if LLM synthesis succeeded and updated the persisted messages.
+    """
+    claims = filter_claims_for_scope(
+        db,
+        instrument_id=instrument.instrument_id,
+        run_scope=RunScope(forecast.run_scope),
+        user_id=forecast.user_id,
+    )
+    if not claims:
+        return False
+    syn = _maybe_synthesize_llm_debate(
+        instrument=instrument,
+        snapshot=snapshot,
+        claims=claims,
+        run_scope=RunScope(forecast.run_scope),
+        use_llm=True,
+    )
+    if not syn:
+        return False
+
+    valid_ids = {c.claim_id for c in claims}
+    all_ids = [c.claim_id for c in claims]
+    provider = get_settings().llm_provider
+    rows = list(
+        db.scalars(select(AgentMessage).where(AgentMessage.forecast_id == forecast.forecast_id)).all()
+    )
+    role_map = {
+        AgentRole.BULL.value: (syn.bull_summary, syn.bull_key_points, syn.bull_evidence_ids, None),
+        AgentRole.BEAR.value: (syn.bear_summary, syn.bear_key_points, syn.bear_evidence_ids, None),
+        AgentRole.RISK.value: (
+            syn.risk_summary,
+            syn.risk_key_points,
+            syn.risk_evidence_ids,
+            syn.risk_flags,
+        ),
+        AgentRole.JUDGE.value: (
+            syn.judge_summary,
+            syn.judge_key_points,
+            syn.judge_evidence_ids,
+            syn.risk_flags,
+        ),
+    }
+    for row in rows:
+        spec = role_map.get(row.authorized_role)
+        if not spec:
+            continue
+        summary, key_points, ev_ids, extra_flags = spec
+        fallback_ids = row.evidence_ids or all_ids
+        filtered_ids = _filter_cited_ids(ev_ids, valid_ids, fallback_ids)
+        payload = dict(row.payload_json or {})
+        new_identity = f"signaldesk-{row.authorized_role.lower()}-agent-v1-{provider}"
+        payload["agent_identity"] = new_identity
+        payload["summary"] = summary
+        payload["key_points"] = key_points
+        payload["evidence_ids"] = filtered_ids
+        if extra_flags:
+            merged_flags = list(dict.fromkeys([*(payload.get("risk_flags") or []), *extra_flags]))
+            payload["risk_flags"] = merged_flags[:8]
+        row.agent_identity = new_identity
+        row.evidence_ids = filtered_ids
+        row.payload_json = payload
+
+    if syn.plain_language_summary and not (forecast.simple_explanation or "").startswith(
+        syn.plain_language_summary
+    ):
+        forecast.simple_explanation = (
+            f"{syn.plain_language_summary} {forecast.simple_explanation or ''}".strip()
+        )
+    db.flush()
+    return True

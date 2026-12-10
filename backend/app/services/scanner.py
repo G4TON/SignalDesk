@@ -9,7 +9,7 @@ from sqlalchemy.orm import Session
 
 from app.db.models import AnalysisJob, Instrument, ScanRun
 from app.schemas.enums import JobStatus, ReturnDefinition, RunScope, ScanOutcomeStatus
-from app.services.agents import filter_claims_for_scope
+from app.services.agents import enrich_forecast_debate_with_llm, filter_claims_for_scope
 from app.services.audit import record_audit_event
 from app.services.forecast import generate_deterministic_forecast
 from app.services.market_data import capture_market_snapshot, seed_instruments_if_empty
@@ -180,6 +180,20 @@ def execute_baseline_scan(
         by_risk = sorted(qualifying, key=lambda item: item[0]["risk_adjusted_score"], reverse=True)
         winner_cand, winner_fct, winner_snap = by_return[0]
         risk_cand, risk_fct, risk_snap = by_risk[0]
+
+        winner_inst = next(
+            inst for inst in instruments if inst.instrument_id == winner_cand["instrument_id"]
+        )
+        enrich_forecast_debate_with_llm(
+            db, forecast=winner_fct, instrument=winner_inst, snapshot=winner_snap
+        )
+        if risk_cand["instrument_id"] != winner_cand["instrument_id"]:
+            risk_inst = next(
+                inst for inst in instruments if inst.instrument_id == risk_cand["instrument_id"]
+            )
+            enrich_forecast_debate_with_llm(
+                db, forecast=risk_fct, instrument=risk_inst, snapshot=risk_snap
+            )
 
         create_or_update_signal_from_forecast(
             db, forecast=winner_fct, snapshot=winner_snap, user_id=user_id
