@@ -17,7 +17,8 @@ from alembic.config import Config as AlembicConfig  # noqa: E402
 from fastapi import FastAPI, HTTPException, Request, status  # noqa: E402
 from fastapi.exceptions import RequestValidationError  # noqa: E402
 from fastapi.middleware.cors import CORSMiddleware  # noqa: E402
-from fastapi.responses import JSONResponse  # noqa: E402
+from fastapi.responses import FileResponse, JSONResponse  # noqa: E402
+from fastapi.staticfiles import StaticFiles  # noqa: E402
 from sqlalchemy import inspect, text  # noqa: E402
 
 from app.api.routes import (  # noqa: E402
@@ -93,6 +94,43 @@ async def lifespan(_app: FastAPI):
         with session_scope() as db:
             seed_instruments_if_empty(db)
     yield
+
+
+def _register_frontend_routes(app: FastAPI, *, prefix: str, app_name: str) -> None:
+    """Serve built SPA frontend assets at '/' if present, or JSON service index fallback."""
+    frontend_dist = (Path(__file__).resolve().parents[2] / "frontend" / "dist").resolve()
+    assets_dir = frontend_dist / "assets"
+    if assets_dir.is_dir():
+        app.mount("/assets", StaticFiles(directory=str(assets_dir)), name="frontend-assets")
+
+    @app.get("/", include_in_schema=False)
+    def root_entrypoint():
+        index_file = frontend_dist / "index.html"
+        if index_file.is_file():
+            return FileResponse(index_file)
+        return JSONResponse(
+            {
+                "service": app_name,
+                "status": "ok",
+                "health": f"{prefix}/health",
+                "docs": "/docs",
+                "openapi": "/openapi.json",
+            }
+        )
+
+    @app.get("/{full_path:path}", include_in_schema=False)
+    def spa_static_fallback(full_path: str):
+        clean_path = full_path.lstrip("/")
+        if clean_path.startswith("api/") or clean_path in {"docs", "redoc", "openapi.json"}:
+            raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Not Found")
+        if frontend_dist.is_dir():
+            candidate = (frontend_dist / clean_path).resolve()
+            if candidate.is_relative_to(frontend_dist) and candidate.is_file():
+                return FileResponse(candidate)
+            index_file = frontend_dist / "index.html"
+            if index_file.is_file():
+                return FileResponse(index_file)
+        raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Not Found")
 
 
 def create_app() -> FastAPI:
@@ -215,6 +253,7 @@ def create_app() -> FastAPI:
     app.include_router(scenarios.router, prefix=prefix)
     app.include_router(portfolios.router, prefix=prefix)
     app.include_router(audit_reliability.router, prefix=prefix)
+    _register_frontend_routes(app, prefix=prefix, app_name=settings.app_name)
 
     return app
 

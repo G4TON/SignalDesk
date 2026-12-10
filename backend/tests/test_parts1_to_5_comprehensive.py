@@ -503,3 +503,9 @@ def test_multi_source_double_confirmation_and_seeded_sources(client, db_session,
     assert data["factual_status"] == "VERIFIED"
     monkeypatch.setenv("SIGNALDESK_MARKET_DATA_MODE", "snapshot_only")
     get_settings.cache_clear()
+
+    # Root URL returns 200 OK (built SPA index.html or API status), while unknown /api/v1/* stays 404
+    root_resp = client.get("/")
+    assert root_resp.status_code == 200
+    missing_api = client.get("/api/v1/nonexistent-endpoint")
+    assert missing_api.status_code == 404
