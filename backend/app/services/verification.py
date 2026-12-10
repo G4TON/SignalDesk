@@ -518,10 +518,37 @@ def _build_unique_article_url(raw_url: str, headline: str) -> str:
     return raw_url
 
 
+_LISTICLE_NOISE_TERMS = (
+    "forum discussion",
+    "business news live",
+    "mutual funds news",
+    "stocks to buy",
+    "stocks to watch",
+    "top 3 stocks",
+    "top 5 stocks",
+    "share price target",
+    "target price",
+    "brokerage calls",
+    "picks for today",
+    "buy or sell",
+)
+_SPECULATIVE_RUMOR_TERMS = (
+    "rumor",
+    "rumour",
+    "hoax",
+    "fake",
+    "unverified",
+    "unconfirmed",
+    "allegedly",
+    "speculation",
+    "clarifies against",
+)
+
+
 def _is_instrument_relevant_headline(title: str, instrument: Instrument) -> bool:
-    """Ensure fetched financial headline relates specifically to the target stock."""
+    """Ensure fetched financial headline relates specifically to primary stock news (not noise tips)."""
     lowered = title.lower()
-    if any(noise in lowered for noise in ("forum discussion", "business news live", "mutual funds news")):
+    if any(noise in lowered for noise in _LISTICLE_NOISE_TERMS):
         return False
     tokens: list[str] = [instrument.ticker.lower()]
     tokens.extend(t.lower() for t in (getattr(instrument, "previous_tickers", None) or []) if t)
@@ -832,6 +859,7 @@ def _persist_live_news_article(
     existing_hashes.add(shingle)
 
     pub_dt = ensure_utc_required(art.get("published_at") or datetime.now(UTC))
+    is_speculative = any(term in san.sanitized_text.lower() for term in _SPECULATIVE_RUMOR_TERMS)
     doc, src_ver, is_indep = register_source_document(
         db,
         instrument_id=instrument.instrument_id,
@@ -850,10 +878,10 @@ def _persist_live_news_article(
         source_version_id=src_ver.source_version_id,
         claim_text=san.sanitized_text[:500],
         sanitized_text=san.sanitized_text[:500],
-        factual_status=FactualStatus.VERIFIED.value,
-        fake_dispute_status=FakeDisputeStatus.NONE.value,
+        factual_status=FactualStatus.UNVERIFIED.value if is_speculative else FactualStatus.VERIFIED.value,
+        fake_dispute_status=FakeDisputeStatus.DISPUTED.value if is_speculative else FakeDisputeStatus.NONE.value,
         security_status=SecurityStatus.CLEAN.value,
-        evidence_confidence=0.68,
+        evidence_confidence=0.35 if is_speculative else 0.68,
         event_time=pub_dt,
         published_at=pub_dt,
         updated_at=now,
@@ -866,7 +894,7 @@ def _persist_live_news_article(
             claim_id=claim.claim_id,
             source_id=doc.source_id,
             source_version_id=src_ver.source_version_id,
-            stance="SUPPORTS",
+            stance="DISPUTED" if is_speculative else "SUPPORTS",
             exact_passage=san.sanitized_text[:500],
             is_independent_source=is_indep or doc.is_independent_origin,
             published_at=pub_dt,
@@ -876,12 +904,13 @@ def _persist_live_news_article(
     db.flush()
     db.refresh(claim)
     reevaluate_claim(db, claim, actor_user_id=None)
-    corroborate_claim_across_sources(
-        db,
-        claim=claim,
-        instrument=instrument,
-        prefetched_articles=prefetched_articles,
-    )
+    if not is_speculative:
+        corroborate_claim_across_sources(
+            db,
+            claim=claim,
+            instrument=instrument,
+            prefetched_articles=prefetched_articles,
+        )
     return claim
 
 

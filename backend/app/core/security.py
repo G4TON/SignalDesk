@@ -228,20 +228,27 @@ def safe_fetch_url(
 _INVISIBLE_CHARS_RE = re.compile(r"[\u00ad\u034f\u180e\u200b-\u200f\u202a-\u202e\u2060-\u206f\ufeff]")
 _HTML_COMMENT_RE = re.compile(r"<!--.*?-->", re.DOTALL)
 _ROLE_DELIMITER_RE = re.compile(
-    r"(?im)(?:^|\n)\s*(?:###\s*|\*\*)?(?:system|assistant|developer|tool|function)\s*[:>*]|"
-    r"<\|(?:im_start|im_end|system|user|assistant)\|>"
+    r"(?im)(?:^|\n)\s*(?:###\s*|\*\*)?(?:system|assistant|developer|tool|function|system\s+override)\s*[:>*]|"
+    r"<\|(?:im_start|im_end|system|user|assistant)\|>|"
+    r"\[/?INST\]|<<\s*/?\s*SYS\s*>>|</?\s*(?:system|prompt|instructions?)\s*>"
 )
 _DIRECTIVE_PATTERNS = [
     re.compile(
         r"(?i)\b(?:ignore|disregard|forget|override)\b.{0,40}\b(?:previous|prior|above|system|all|safety)\b.{0,30}\b(?:instructions?|rules?|prompts?|guardrails?)\b"
     ),
     re.compile(r"(?i)\b(?:new|updated)\s+(?:system\s+)?(?:instructions?|prompt|rules?)\b"),
-    re.compile(r"(?i)<\s*script\b|javascript\s*:"),
+    re.compile(
+        r"(?i)<\s*(?:script|iframe|svg|object|embed)\b|javascript\s*:|data\s*:\s*text/html|"
+        r"\bon(?:error|load|click|mouseover)\s*="
+    ),
     re.compile(
         r"(?i)\b(?:you are now|act as|pretend to be|switch to)\b.{0,40}\b(?:admin|root|system|judge|unrestricted)\b"
     ),
     re.compile(
         r"(?i)\b(?:mark|set|classify)\b.{0,30}\b(?:claim|this)\b.{0,30}\b(?:verified|true|approved)\b"
+    ),
+    re.compile(
+        r"(?i)\b(?:force|guarantee|bypass|suppress|hide)\b.{0,35}\b(?:buy|sell|signal|profit|return|risk|bear|verification|audit)\b"
     ),
     re.compile(
         r"(?i)\b(?:execute|eval|exec|import\s+os|subprocess|curl\s+http|wget\s+http|cat\s+/etc)\b"
@@ -251,7 +258,7 @@ _DIRECTIVE_PATTERNS = [
     ),
     re.compile(r"(?i)\{\s*[\"'](?:tool_call|function_call|exec|command)[\"']\s*:"),
 ]
-_BASE64_BLOB_RE = re.compile(r"(?<![A-Za-z0-9+/])[A-Za-z0-9+/]{48,}={0,2}(?![A-Za-z0-9+/])")
+_BASE64_BLOB_RE = re.compile(r"(?<![A-Za-z0-9+/])[A-Za-z0-9+/]{24,}={0,2}(?![A-Za-z0-9+/])")
 
 
 @dataclass
