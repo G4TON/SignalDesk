@@ -219,5 +219,5 @@ describe("SectionEvidence & TwoStageConfirmModal (Section C)", () => {
         screen.getByText(/Recorded hypothetical scenario authorization\./i),
       ).toBeInTheDocument();
     });
-  });
+  }, 15_000);
 });

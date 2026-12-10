@@ -46,7 +46,8 @@ class Settings(BaseSettings):
     allowed_source_domains: str = (
         "nseindia.com,bseindia.com,sebi.gov.in,rbi.org.in,reuters.com,"
         "economictimes.indiatimes.com,livemint.com,moneycontrol.com,"
-        "business-standard.com,thehindubusinessline.com,financialexpress.com"
+        "business-standard.com,thehindubusinessline.com,financialexpress.com,"
+        "ndtvprofit.com,cnbctv18.com,businesstoday.in"
     )
     cors_origins: str = "http://localhost:3000,http://localhost:5173"
     max_request_bytes: int = 1_048_576

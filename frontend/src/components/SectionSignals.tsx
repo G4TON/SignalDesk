@@ -1,10 +1,19 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
-import { AlertTriangle, ArrowRight, RefreshCw, ShieldAlert } from "lucide-react";
+import {
+  AlertTriangle,
+  ArrowRight,
+  ExternalLink,
+  Newspaper,
+  RefreshCw,
+  ShieldAlert,
+} from "lucide-react";
 import { ApiError } from "../api/client";
 import { api } from "../api/endpoints";
 import { useLanguage } from "../context/LanguageContext";
 import { useVoice } from "../context/VoiceContext";
 import type {
+  ClaimOut,
+  EvidenceOverviewResponse,
   ForecastOut,
   InstrumentOut,
   MarketDataRecordOut,
@@ -29,7 +38,7 @@ import {
   formatTimestampIst,
   isTimestampExpired,
 } from "../utils/format";
-import { sanitizeDisplayText } from "../utils/security";
+import { sanitizeDisplayText, sanitizeSafeUrl } from "../utils/security";
 import { EmptyStatePanel, ErrorBanner, LoadingPanel } from "./EmptyErrorState";
 import { PriceForecastChart } from "./PriceForecastChart";
 import { RunScopeBadge, SignalStateBadge } from "./StatusBadges";
@@ -75,6 +84,7 @@ export function SectionSignals({
 
   const [forecast, setForecast] = useState<ForecastOut | null>(null);
   const [marketData, setMarketData] = useState<MarketDataRecordOut | null>(null);
+  const [evidenceOverview, setEvidenceOverview] = useState<EvidenceOverviewResponse | null>(null);
   const [detailLoading, setDetailLoading] = useState(false);
   const [detailError, setDetailError] = useState<string | null>(null);
 
@@ -130,6 +140,7 @@ export function SectionSignals({
     if (!selectedSignal) {
       setForecast(null);
       setMarketData(null);
+      setEvidenceOverview(null);
       return;
     }
 
@@ -140,11 +151,13 @@ export function SectionSignals({
     Promise.all([
       api.getForecast(selectedSignal.forecast_id),
       api.getMarketData(selectedSignal.instrument_id),
+      api.getEvidenceOverview(selectedSignal.instrument_id).catch(() => null),
     ])
-      .then(([fct, md]) => {
+      .then(([fct, md, ev]) => {
         if (cancelled) return;
         setForecast(fct);
         setMarketData(md);
+        setEvidenceOverview(ev);
       })
       .catch((err) => {
         if (cancelled) return;
@@ -170,6 +183,8 @@ export function SectionSignals({
         return_definition: rerunDef,
       });
       await fetchSignals();
+      const updatedEv = await api.getEvidenceOverview(instId).catch(() => null);
+      if (updatedEv) setEvidenceOverview(updatedEv);
       if (autoVoiceEnabled) {
         speak(
           language === "hi"
@@ -222,6 +237,17 @@ export function SectionSignals({
   const totalCostPct =
     forecast?.transaction_cost_assumptions?.total_round_trip_cost_pct ?? null;
   const signalExpired = selectedSignal ? isTimestampExpired(selectedSignal.forecast_expiry) : false;
+
+  const latestVerifiedNews = useMemo<ClaimOut[]>(() => {
+    const claims = evidenceOverview?.claims ?? [];
+    return claims
+      .filter((c) => c.factual_status === "VERIFIED" && c.security_status === "CLEAN")
+      .slice()
+      .sort((a, b) =>
+        String(b.published_at ?? b.updated_at).localeCompare(String(a.published_at ?? a.updated_at)),
+      )
+      .slice(0, 4);
+  }, [evidenceOverview]);
 
   return (
     <section className="stack-md" aria-labelledby="signals-heading">
@@ -672,6 +698,63 @@ export function SectionSignals({
                       );
                     }}
                   />
+
+                  <div className="panel-subtle stack-sm" data-testid="forecast-news-panel">
+                    <div className="split-row">
+                      <span className="row-wrap small" style={{ fontWeight: 600 }}>
+                        <Newspaper size={14} aria-hidden="true" />
+                        {t.signals.newsBackingTitle}
+                      </span>
+                      <button
+                        type="button"
+                        className="btn btn-sm"
+                        onClick={() => onInspectEvidence(selectedSignal.instrument_id)}
+                      >
+                        {t.signals.seeEvidenceBtn}
+                      </button>
+                    </div>
+                    {latestVerifiedNews.length === 0 ? (
+                      <p className="small muted" style={{ margin: 0 }}>
+                        {t.signals.newsBackingEmpty}
+                      </p>
+                    ) : (
+                      <ul className="stack-sm" style={{ margin: 0, paddingLeft: 16 }}>
+                        {latestVerifiedNews.map((item) => {
+                          const primaryEv = item.evidences[0] ?? null;
+                          const safeUrl = primaryEv ? sanitizeSafeUrl(primaryEv.source_url) : null;
+                          return (
+                            <li key={item.claim_id} className="small">
+                              <div>{sanitizeDisplayText(item.claim_text)}</div>
+                              <div className="muted" style={{ fontSize: 11, marginTop: 2 }}>
+                                {primaryEv
+                                  ? sanitizeDisplayText(primaryEv.publisher_identity)
+                                  : t.signals.baselineVerified}{" "}
+                                · {formatTimestampIst(item.published_at ?? item.updated_at, language)} ·{" "}
+                                {item.independent_source_count} {t.signals.newsSourcesWord}
+                                {safeUrl ? (
+                                  <>
+                                    {" · "}
+                                    <a
+                                      href={safeUrl}
+                                      target="_blank"
+                                      rel="noopener noreferrer"
+                                      aria-label={
+                                        primaryEv
+                                          ? sanitizeDisplayText(primaryEv.publisher_identity)
+                                          : t.signals.seeEvidenceBtn
+                                      }
+                                    >
+                                      <ExternalLink size={11} aria-hidden="true" />
+                                    </a>
+                                  </>
+                                ) : null}
+                              </div>
+                            </li>
+                          );
+                        })}
+                      </ul>
+                    )}
+                  </div>
 
                   <details className="accordion">
                     <summary>

@@ -308,6 +308,70 @@ describe("Parts 1 to 5 Comprehensive Frontend Verification", () => {
     vi.spyOn(api, "listSignals").mockResolvedValue([synWatchSignal]);
     vi.spyOn(api, "getForecast").mockResolvedValue(synForecast);
     vi.spyOn(api, "getMarketData").mockResolvedValue(synMarket);
+    vi.spyOn(api, "getEvidenceOverview").mockResolvedValue({
+      instrument_id: "NSE:SYNF1",
+      independent_sources_count: 2,
+      syndicated_copies_count: 0,
+      retrieved_at: "2026-12-10T04:00:00Z",
+      claims: [
+        {
+          claim_id: "clm-news-1",
+          instrument_id: "NSE:SYNF1",
+          user_id: null,
+          claim_text: "Synthetic Alpha wins large cloud transformation contract",
+          factual_status: "VERIFIED",
+          fake_dispute_status: "NONE",
+          security_status: "CLEAN",
+          evidence_confidence: 0.85,
+          user_confidence: null,
+          version: 1,
+          independent_source_count: 2,
+          total_source_count: 2,
+          contradiction_reason: null,
+          security_notes: null,
+          event_time: "2026-12-10T04:00:00Z",
+          published_at: "2026-12-10T04:00:00Z",
+          updated_at: "2026-12-10T04:00:00Z",
+          fetched_at: "2026-12-10T04:00:00Z",
+          evidences: [
+            {
+              evidence_id: "ev-news-1",
+              source_id: "src-1",
+              source_version_id: "sv-1",
+              source_url: "https://www.livemint.com/?article=synf1news",
+              publisher_identity: "Livemint",
+              is_independent_source: true,
+              syndicated_from_source_id: null,
+              stance: "SUPPORTS",
+              exact_passage: "Synthetic Alpha wins large cloud transformation contract",
+              published_at: "2026-12-10T04:00:00Z",
+              fetched_at: "2026-12-10T04:00:00Z",
+            },
+          ],
+        },
+        {
+          claim_id: "clm-inj-2",
+          instrument_id: "NSE:SYNF1",
+          user_id: null,
+          claim_text: "Malicious unverified prompt injection headline",
+          factual_status: "UNVERIFIED",
+          fake_dispute_status: "NONE",
+          security_status: "QUARANTINED",
+          evidence_confidence: 0,
+          user_confidence: null,
+          version: 1,
+          independent_source_count: 0,
+          total_source_count: 0,
+          contradiction_reason: null,
+          security_notes: "Blocked",
+          event_time: null,
+          published_at: "2026-12-10T04:00:00Z",
+          updated_at: "2026-12-10T04:00:00Z",
+          fetched_at: "2026-12-10T04:00:00Z",
+          evidences: [],
+        },
+      ],
+    });
 
     render(
       <SectionSignals
@@ -325,6 +389,15 @@ describe("Parts 1 to 5 Comprehensive Frontend Verification", () => {
     expect(await screen.findByText(/90% Interval/i)).toBeInTheDocument();
     expect(screen.getByText(/Risk \/ Reward:/i)).toBeInTheDocument();
     expect(screen.getByText(/Slippage\+Spread/i)).toBeInTheDocument();
+    expect(
+      await screen.findByText(/Latest Verified News Backing This Forecast/i),
+    ).toBeInTheDocument();
+    expect(
+      screen.getByText(/Synthetic Alpha wins large cloud transformation contract/i),
+    ).toBeInTheDocument();
+    expect(
+      screen.queryByText(/Malicious unverified prompt injection headline/i),
+    ).not.toBeInTheDocument();
 
     // Backend allowed_transitions drives SignalRulesAccordion dropdown
     const select = screen.getByLabelText(/Target State/i) as HTMLSelectElement;

@@ -115,6 +115,18 @@ def _classify_claim_sentiment(text: str) -> float:
         "upward",
         "beat",
         "growth",
+        "jump",
+        "surge",
+        "rally",
+        "upgrade",
+        "order",
+        "partnership",
+        "deal",
+        "profit",
+        "dividend",
+        "record",
+        "approves",
+        "outperform",
     )
     neg_terms = (
         "caution",
@@ -134,6 +146,18 @@ def _classify_claim_sentiment(text: str) -> float:
         "tariff",
         "compression",
         "slowdown",
+        "slump",
+        "downgrade",
+        "probe",
+        "penalty",
+        "fine",
+        "misses",
+        "plunge",
+        "drop",
+        "fall",
+        "weak",
+        "fraud",
+        "notice",
     )
     pos_hits = sum(1 for t in pos_terms if t in lowered)
     neg_hits = sum(1 for t in neg_terms if t in lowered)

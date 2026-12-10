@@ -15,7 +15,10 @@ from app.services.audit import record_audit_event
 from app.services.forecast import generate_deterministic_forecast
 from app.services.market_data import capture_market_snapshot, seed_instruments_if_empty
 from app.services.signals import create_or_update_signal_from_forecast
-from app.services.verification import seed_verified_claims_for_instrument
+from app.services.verification import (
+    safe_ingest_live_news_for_instrument,
+    seed_verified_claims_for_instrument,
+)
 
 MIN_ADV_LIQUIDITY = 500_000
 MIN_QUALIFYING_NET_RETURN = 0.005
@@ -123,6 +126,7 @@ def execute_baseline_scan(
             continue
 
         seed_verified_claims_for_instrument(db, inst)
+        safe_ingest_live_news_for_instrument(db, inst, max_new_claims=2)
         baseline_claims = filter_claims_for_scope(
             db, instrument_id=inst.instrument_id, run_scope=RunScope.BASELINE
         )

@@ -23,7 +23,10 @@ from app.services.signals import (
     revalidate_signal,
     transition_signal_state,
 )
-from app.services.verification import seed_verified_claims_for_instrument
+from app.services.verification import (
+    safe_ingest_live_news_for_instrument,
+    seed_verified_claims_for_instrument,
+)
 
 router = APIRouter(tags=["Signals & Forecasts"], dependencies=[Depends(enforce_rate_limit)])
 
@@ -194,6 +197,7 @@ def rerun_analysis(
         )
         scen.latest_scenario_forecast_id = fct.forecast_id
     else:
+        safe_ingest_live_news_for_instrument(db, inst, max_new_claims=3)
         snap = capture_market_snapshot(db, inst)
         fct = generate_deterministic_forecast(
             db,

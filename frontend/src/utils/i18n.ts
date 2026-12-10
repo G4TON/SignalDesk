@@ -199,6 +199,9 @@ export interface UiDictionary {
     estSlippageLabel: string;
     lowConfDetails: string;
     slippageSpreadShort: string;
+    newsBackingTitle: string;
+    newsBackingEmpty: string;
+    newsSourcesWord: string;
   };
   paperTrading: {
     title: string;
@@ -787,6 +790,9 @@ export const DICTIONARY: Record<AppLanguage, UiDictionary> = {
       estSlippageLabel: "Est. Slippage + Spread",
       lowConfDetails: "Strong BUY signals are capped until verified claim & track-record thresholds are met.",
       slippageSpreadShort: "Slippage+Spread",
+      newsBackingTitle: "Latest Verified News Backing This Forecast",
+      newsBackingEmpty: "Click Analyze to fetch the latest verified stock news and update this forecast.",
+      newsSourcesWord: "source(s)",
     },
     paperTrading: {
       title: "Simulated Paper Trading",
@@ -1576,6 +1582,9 @@ export const DICTIONARY: Record<AppLanguage, UiDictionary> = {
       estSlippageLabel: "अनुमानित स्लिपेज व स्प्रेड",
       lowConfDetails: "पर्याप्त प्रमाणित दावे और ट्रैक-रिकॉर्ड जांच पूरी होने तक मजबूत BUY संकेत सीमित रखे गए हैं।",
       slippageSpreadShort: "स्लिपेज+स्प्रेड",
+      newsBackingTitle: "इस पूर्वानुमान के पीछे की ताज़ा प्रमाणित खबरें",
+      newsBackingEmpty: "ताज़ा प्रमाणित खबरें लाने और पूर्वानुमान अपडेट करने के लिए विश्लेषण करें दबाएं।",
+      newsSourcesWord: "स्रोत",
     },
     paperTrading: {
       title: "अभ्यास पेपर ट्रेडिंग (वर्चुअल)",

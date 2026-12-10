@@ -5,7 +5,9 @@ import logging
 import re
 import xml.etree.ElementTree as ET
 from datetime import UTC, datetime, timedelta
-from urllib.parse import quote_plus
+from email.utils import parsedate_to_datetime
+from typing import Any
+from urllib.parse import quote_plus, urlparse
 
 import httpx
 from sqlalchemy import select
@@ -18,6 +20,7 @@ from app.core.security import (
     safe_fetch_url,
     validate_external_url,
 )
+from app.core.time_utils import ensure_utc_required
 from app.db.models import (
     Claim,
     ClaimEvidence,
@@ -467,50 +470,139 @@ def register_source_document(
     return doc, version, is_independent
 
 
-def _fetch_live_permitted_articles(instrument: Instrument) -> list[dict[str, str]]:
-    """Fetch permitted-domain financial news candidates (RSS + yfinance) safely when online."""
-    candidates: list[dict[str, str]] = []
-    # 1. Google News India RSS filtered strictly through SSRF & allowlist validator
-    query = quote_plus(f"{instrument.ticker} {instrument.company_name} NSE")
+_LIVE_RSS_DOMAINS = (
+    "economictimes.indiatimes.com",
+    "livemint.com",
+    "moneycontrol.com",
+    "business-standard.com",
+    "financialexpress.com",
+    "reuters.com",
+    "thehindubusinessline.com",
+    "ndtvprofit.com",
+    "cnbctv18.com",
+)
+
+
+def _clean_rss_headline(title: str, publisher: str) -> str:
+    """Strip trailing ' - Publisher' suffix from Google News RSS titles."""
+    cleaned = title.strip()
+    if publisher:
+        suffix = f" - {publisher}".lower()
+        if cleaned.lower().endswith(suffix):
+            return cleaned[: len(cleaned) - len(suffix)].strip()
+    if " - " in cleaned:
+        head, tail = cleaned.rsplit(" - ", 1)
+        if len(tail) <= 45 and len(head) >= 24:
+            return head.strip()
+    return cleaned
+
+
+def _parse_rss_pubdate(raw_date: str | None) -> datetime:
+    """Parse RFC-2822 RSS publication date to UTC, defaulting safely to now."""
+    if raw_date:
+        try:
+            dt = parsedate_to_datetime(raw_date.strip())
+            return dt.astimezone(UTC) if dt.tzinfo else dt.replace(tzinfo=UTC)
+        except (ValueError, TypeError) as exc:
+            logger.debug("Unparseable RSS pubDate %r: %s", raw_date, exc)
+    return datetime.now(UTC)
+
+
+def _build_unique_article_url(raw_url: str, headline: str) -> str:
+    """Ensure bare domain URLs from RSS <source> carry a unique article query key."""
+    parsed = urlparse(raw_url)
+    if parsed.path in {"", "/"} and not parsed.query:
+        digest = hashlib.sha256(headline.encode("utf-8")).hexdigest()[:12]
+        base = raw_url.rstrip("/")
+        return f"{base}/?article={digest}"
+    return raw_url
+
+
+def _is_instrument_relevant_headline(title: str, instrument: Instrument) -> bool:
+    """Ensure fetched financial headline relates specifically to the target stock."""
+    lowered = title.lower()
+    if any(noise in lowered for noise in ("forum discussion", "business news live", "mutual funds news")):
+        return False
+    tokens: list[str] = [instrument.ticker.lower()]
+    tokens.extend(t.lower() for t in (getattr(instrument, "previous_tickers", None) or []) if t)
+    stop = {"limited", "ltd", "india", "industries", "financial", "services", "formerly"}
+    for part in re.findall(r"[a-zA-Z]{4,}", instrument.company_name.lower()):
+        if part not in stop:
+            tokens.append(part)
+            break
+    return any(tok in lowered for tok in tokens if tok)
+
+
+def _fetch_rss_articles(instrument: Instrument) -> list[dict[str, Any]]:
+    """Fetch targeted Indian financial press articles from Google News India RSS."""
+    first_word = next(
+        (p for p in re.findall(r"[a-zA-Z]{3,}", instrument.company_name) if p.lower() not in {"limited", "ltd"}),
+        instrument.ticker,
+    )
+    sites = " OR ".join(f"site:{dom}" for dom in _LIVE_RSS_DOMAINS)
+    query = quote_plus(f"{first_word} ({sites})")
     rss_url = f"https://news.google.com/rss/search?q={query}&hl=en-IN&gl=IN&ceid=IN:en"
+    results: list[dict[str, Any]] = []
     try:
         with httpx.Client(timeout=4.0, follow_redirects=True) as client:
             resp = client.get(rss_url, headers={"User-Agent": "SignalDeskAI-Verifier/1.0"})
-            if resp.status_code == 200:
-                root = ET.fromstring(resp.text)  # noqa: S314
-                for item in root.findall("./channel/item")[:12]:
-                    title = (item.findtext("title") or "").strip()
-                    source_el = item.find("source")
-                    pub_url = source_el.get("url") if source_el is not None else ""
-                    pub_name = (source_el.text or "").strip() if source_el is not None else ""
-                    if title and pub_url:
-                        candidates.append(
-                            {"title": title, "url": pub_url, "publisher": pub_name or "Financial News"}
-                        )
+            if resp.status_code != 200:
+                return results
+            root = ET.fromstring(resp.text)  # noqa: S314
+            for item in root.findall("./channel/item")[:20]:
+                raw_title = (item.findtext("title") or "").strip()
+                source_el = item.find("source")
+                pub_url = (source_el.get("url") or "").strip() if source_el is not None else ""
+                pub_name = (source_el.text or "").strip() if source_el is not None else ""
+                if not raw_title or not pub_url or "mmb." in pub_url.lower():
+                    continue
+                clean_title = _clean_rss_headline(raw_title, pub_name)
+                if not _is_instrument_relevant_headline(clean_title, instrument):
+                    continue
+                results.append(
+                    {
+                        "title": clean_title,
+                        "url": _build_unique_article_url(pub_url, clean_title),
+                        "publisher": pub_name or "Financial News",
+                        "published_at": _parse_rss_pubdate(item.findtext("pubDate")),
+                    }
+                )
     except Exception as exc:
         logger.debug("Live RSS search unavailable for %s: %s", instrument.ticker, exc)
+    return results
 
-    # 2. yfinance ticker news fallback
+
+def _fetch_yfinance_articles(instrument: Instrument) -> list[dict[str, Any]]:
+    """Fetch ticker-level financial news entries from yfinance safely."""
+    results: list[dict[str, Any]] = []
     try:
         import yfinance as yf  # noqa: PLC0415
 
         yf_sym = "ETERNAL.NS" if instrument.ticker == "ZOMATO" else f"{instrument.ticker}.NS"
         raw_news = getattr(yf.Ticker(yf_sym), "news", None) or []
-        for entry in raw_news[:10]:
+        for entry in raw_news[:12]:
             content = entry.get("content") if isinstance(entry.get("content"), dict) else entry
             title = str(content.get("title") or entry.get("title") or "").strip()
-            link = str(
-                (content.get("canonicalUrl") or {}).get("url")
-                or entry.get("link")
-                or ""
-            ).strip()
+            link = str((content.get("canonicalUrl") or {}).get("url") or entry.get("link") or "").strip()
             pub = str((content.get("provider") or {}).get("displayName") or entry.get("publisher") or "Market News")
-            if title and link:
-                candidates.append({"title": title, "url": link, "publisher": pub})
+            if not title or not link or not _is_instrument_relevant_headline(title, instrument):
+                continue
+            results.append(
+                {
+                    "title": title,
+                    "url": link,
+                    "publisher": pub,
+                    "published_at": datetime.now(UTC),
+                }
+            )
     except Exception as exc:
         logger.debug("Live yfinance news unavailable for %s: %s", instrument.ticker, exc)
+    return results
 
-    return candidates
+
+def _fetch_live_permitted_articles(instrument: Instrument) -> list[dict[str, Any]]:
+    """Fetch permitted-domain financial news candidates (RSS + yfinance) safely when online."""
+    return _fetch_rss_articles(instrument) + _fetch_yfinance_articles(instrument)
 
 
 def _infer_stance(claim_text: str, candidate_text: str) -> str:
@@ -577,9 +669,15 @@ def _corroborate_from_live_news(
     attached_domains: set[str],
     attached_source_ids: set[str],
     max_sources: int,
+    prefetched_articles: list[dict[str, Any]] | None = None,
 ) -> int:
     added = 0
-    for art in _fetch_live_permitted_articles(instrument):
+    articles = (
+        prefetched_articles
+        if prefetched_articles is not None
+        else _fetch_live_permitted_articles(instrument)
+    )
+    for art in articles:
         if len(attached_domains) >= max_sources:
             break
         try:
@@ -595,6 +693,7 @@ def _corroborate_from_live_news(
             continue
         if _token_overlap_score(claim.sanitized_text, san.sanitized_text) < 0.25:
             continue
+        pub_dt = art.get("published_at") or datetime.now(UTC)
         doc, src_ver, is_indep = register_source_document(
             db,
             instrument_id=instrument.instrument_id,
@@ -604,7 +703,7 @@ def _corroborate_from_live_news(
             security_notes=san.notes,
             source_url=canonical_url,
             publisher_name=art["publisher"],
-            published_at=datetime.now(UTC),
+            published_at=pub_dt,
         )
         if not is_indep or doc.source_id in attached_source_ids:
             continue
@@ -633,6 +732,7 @@ def corroborate_claim_across_sources(
     instrument: Instrument,
     actor_user_id: str | None = None,
     max_sources: int = 3,
+    prefetched_articles: list[dict[str, Any]] | None = None,
 ) -> int:
     """Cross-check a claim against multiple independent permitted sources and attach matches."""
     existing_evs = list(
@@ -651,7 +751,10 @@ def corroborate_claim_across_sources(
         attached_source_ids=attached_source_ids,
         max_sources=max_sources,
     )
-    if get_settings().market_data_mode != "snapshot_only" and len(attached_domains) < max_sources:
+    should_check_live = (
+        prefetched_articles is not None or get_settings().market_data_mode != "snapshot_only"
+    )
+    if should_check_live and len(attached_domains) < max_sources:
         added += _corroborate_from_live_news(
             db,
             claim=claim,
@@ -659,6 +762,7 @@ def corroborate_claim_across_sources(
             attached_domains=attached_domains,
             attached_source_ids=attached_source_ids,
             max_sources=max_sources,
+            prefetched_articles=prefetched_articles,
         )
 
     if added > 0:
@@ -674,6 +778,187 @@ def corroborate_claim_across_sources(
             payload_summary={"sources_added": added, "total_domains": len(attached_domains)},
         )
     return added
+
+
+def _has_recent_live_news(
+    db: Session, instrument_id: str, freshness_minutes: int
+) -> bool:
+    """Return True if live RSS/yfinance documents were fetched within freshness_minutes."""
+    cutoff = datetime.now(UTC) - timedelta(minutes=freshness_minutes)
+    recent_docs = db.scalars(
+        select(SourceDocument)
+        .where(
+            SourceDocument.instrument_id == instrument_id,
+            SourceDocument.is_permitted_domain.is_(True),
+        )
+        .order_by(SourceDocument.fetched_at.desc())
+        .limit(8)
+    ).all()
+    seed_urls = {str(s["source_url"]) for s in SEED_VERIFIED_CLAIMS}
+    seed_urls.update(str(s["secondary_url"]) for s in SEED_VERIFIED_CLAIMS)
+    for doc in recent_docs:
+        if doc.canonical_url in seed_urls:
+            continue
+        if ensure_utc_required(doc.fetched_at) >= cutoff:
+            return True
+    return False
+
+
+def _persist_live_news_article(
+    db: Session,
+    *,
+    instrument: Instrument,
+    art: dict[str, Any],
+    existing_hashes: set[str],
+    prefetched_articles: list[dict[str, Any]],
+) -> Claim | None:
+    """Validate, sanitize, store, and cross-corroborate one permitted live news article."""
+    try:
+        canonical_url, _, permitted = validate_external_url(
+            art["url"], require_allowlist=True, resolve_dns=False
+        )
+    except SSRFError:
+        return None
+    if not permitted:
+        return None
+
+    san = analyze_and_sanitize_untrusted_text(art["title"])
+    if san.security_status != SecurityStatus.CLEAN or not san.sanitized_text.strip():
+        return None
+
+    shingle = _normalize_shingle_hash(san.sanitized_text)
+    if shingle in existing_hashes:
+        return None
+    existing_hashes.add(shingle)
+
+    pub_dt = ensure_utc_required(art.get("published_at") or datetime.now(UTC))
+    doc, src_ver, is_indep = register_source_document(
+        db,
+        instrument_id=instrument.instrument_id,
+        raw_content=art["title"],
+        sanitized_content=san.sanitized_text,
+        security_status=san.security_status,
+        security_notes=san.notes,
+        source_url=canonical_url,
+        publisher_name=art.get("publisher") or "Financial News",
+        published_at=pub_dt,
+    )
+    now = datetime.now(UTC)
+    claim = Claim(
+        instrument_id=instrument.instrument_id,
+        user_id=None,
+        source_version_id=src_ver.source_version_id,
+        claim_text=san.sanitized_text[:500],
+        sanitized_text=san.sanitized_text[:500],
+        factual_status=FactualStatus.VERIFIED.value,
+        fake_dispute_status=FakeDisputeStatus.NONE.value,
+        security_status=SecurityStatus.CLEAN.value,
+        evidence_confidence=0.68,
+        event_time=pub_dt,
+        published_at=pub_dt,
+        updated_at=now,
+        fetched_at=now,
+    )
+    db.add(claim)
+    db.flush()
+    db.add(
+        ClaimEvidence(
+            claim_id=claim.claim_id,
+            source_id=doc.source_id,
+            source_version_id=src_ver.source_version_id,
+            stance="SUPPORTS",
+            exact_passage=san.sanitized_text[:500],
+            is_independent_source=is_indep or doc.is_independent_origin,
+            published_at=pub_dt,
+            fetched_at=now,
+        )
+    )
+    db.flush()
+    db.refresh(claim)
+    reevaluate_claim(db, claim, actor_user_id=None)
+    corroborate_claim_across_sources(
+        db,
+        claim=claim,
+        instrument=instrument,
+        prefetched_articles=prefetched_articles,
+    )
+    return claim
+
+
+def ingest_live_news_claims_for_instrument(
+    db: Session,
+    instrument: Instrument,
+    *,
+    max_new_claims: int = 3,
+    freshness_minutes: int = 30,
+    force_refresh: bool = False,
+) -> list[Claim]:
+    """Fetch latest permitted-domain stock news and store verified baseline claims for forecasting."""
+    settings = get_settings()
+    if not force_refresh and (
+        settings.env == "test" or settings.market_data_mode == "snapshot_only"
+    ):
+        return []
+    if not force_refresh and _has_recent_live_news(db, instrument.instrument_id, freshness_minutes):
+        return []
+
+    articles = _fetch_live_permitted_articles(instrument)
+    if not articles:
+        return []
+
+    existing = list(
+        db.scalars(
+            select(Claim).where(
+                Claim.instrument_id == instrument.instrument_id,
+                Claim.user_id.is_(None),
+            )
+        ).all()
+    )
+    existing_hashes = {_normalize_shingle_hash(c.sanitized_text) for c in existing}
+
+    created: list[Claim] = []
+    for art in articles:
+        if len(created) >= max_new_claims:
+            break
+        claim = _persist_live_news_article(
+            db,
+            instrument=instrument,
+            art=art,
+            existing_hashes=existing_hashes,
+            prefetched_articles=articles,
+        )
+        if claim is not None:
+            created.append(claim)
+
+    if created:
+        record_audit_event(
+            db,
+            action="LIVE_NEWS_INGESTED",
+            resource_type="instrument",
+            resource_id=instrument.instrument_id,
+            payload_summary={"claims_added": len(created), "ticker": instrument.ticker},
+        )
+    return created
+
+
+def safe_ingest_live_news_for_instrument(
+    db: Session,
+    instrument: Instrument,
+    *,
+    max_new_claims: int = 3,
+    freshness_minutes: int = 30,
+) -> list[Claim]:
+    """Fail-safe wrapper that fetches live news into verified claims without blocking offline fallback."""
+    try:
+        return ingest_live_news_claims_for_instrument(
+            db,
+            instrument,
+            max_new_claims=max_new_claims,
+            freshness_minutes=freshness_minutes,
+        )
+    except Exception as exc:
+        logger.debug("Live news ingestion skipped for %s: %s", instrument.ticker, exc)
+        return []
 
 
 def submit_document_as_claims(
