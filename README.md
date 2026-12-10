@@ -52,7 +52,7 @@ First-time retail investors in India face three compounding challenges:
 - **Two-Stage Double Confirmation**:
   - Confirmed-false or contradicted claims cannot be used in scenarios without Stage 1 evidence disclosure (`confirm-prepare`) followed by Stage 2 explicit acknowledgement with a fresh, single-use, time-bound, version-locked challenge token (`confirm-complete`).
 - **Deterministic Financial Math**:
-  - All returns, uncertainty intervals, transaction costs, signals, and paper-trade fills are computed deterministically in Python (`backend/app/services/forecast.py`, `scanner.py`, `signals.py`, `paper_trading.py`). Models never invent numbers.
+  - All returns, uncertainty intervals, transaction costs, signals, and paper-trade fills are computed deterministically in Python (`backend/app/services/forecast.py`, `scanner.py`, `signals.py`, `paper_trading.py`, `fees.py`). Models never invent numbers.
 
 ---
 
@@ -60,21 +60,21 @@ First-time retail investors in India face three compounding challenges:
 
 1. **Market Data Collection (`backend/app/services/market_data.py`)**: Resolves instruments strictly by ID, ISIN, or exact/previous ticker; captures immutable 19-field market snapshots; checks NSE trading hours/holidays/halts/circuits; marks fallback snapshots clearly (`is_cached_fallback=true`).
 2. **Claim Ingestion & Verification (`backend/app/services/verification.py`)**: Validates external URLs against SSRF and private IP ranges, strips/quarantines prompt-injection directives, splits documents into atomic claims, detects syndicated duplicates via normalized shingle hashes, and evaluates independent sources.
-3. **4-Agent Research & Deterministic Forecast (`backend/app/services/agents.py`, `forecast.py`)**: Runs bounded `BULL`, `BEAR`, `RISK`, and `JUDGE` agents with strict Pydantic schema validation and evidence IDs, then computes net expected returns, downside bounds, probabilities, and projected price trajectories.
-4. **One-Click Stock Scanner (`backend/app/services/scanner.py`)**: Evaluates the eligible NSE universe, applies liquidity and verified-evidence gates, adjusts for selection bias, returns the highest potential-return candidate plus best risk-adjusted alternative (or `NO_RELIABLE_OPPORTUNITY` if none qualify), and exposes full scan coverage.
-5. **Signal & Paper-Trading Engines (`backend/app/services/signals.py`, `paper_trading.py`)**: Enforces directed signal state transitions (`NO_SIGNAL` → `WATCH` → `BUY_CONDITION_MET` → `HOLD` → `EXIT_CONDITION_MET` → `CLOSED`), suspends signals if model reliability drifts, and simulates paper trades with Indian delivery charges, partial fills, and risk caps.
+3. **4-Agent Research & Deterministic Forecast (`backend/app/services/agents.py`, `forecast.py`, `fees.py`)**: Runs bounded `BULL`, `BEAR`, `RISK`, and `JUDGE` agents with strict Pydantic schema validation and evidence IDs, then computes gross & net expected returns (via one shared Indian delivery/intraday statutory fee + slippage schedule), configurable confidence bounds, probabilities, and UTC/IST-aligned trajectories (`core/time_utils.py`).
+4. **One-Click Stock Scanner (`backend/app/services/scanner.py`)**: Evaluates the eligible NSE universe, applies configurable liquidity, risk/reward, and verified-evidence gates, adjusts for selection bias, returns the highest potential-return candidate plus best risk-adjusted alternative (or `NO_RELIABLE_OPPORTUNITY` if none qualify), and exposes full scan coverage.
+5. **Signal Lifecycle, Order Book & Risk Engines (`backend/app/services/signals.py`, `paper_trading.py`, `paper_orders.py`, `paper_analytics.py`)**: Enforces idempotent deduplicated signals and backend-driven state transitions (`NO_SIGNAL` → `WATCH` → `BUY_CONDITION_MET` → `HOLD` → `EXIT_CONDITION_MET` → `CLOSED`), volatility stop-loss & risk/reward gating, `MARKET`/`LIMIT`/`STOP_LOSS`/`TAKE_PROFIT` orders with NSE calendar hours, bracket stop/target auto-execution, partial/full close, corporate actions (`DIVIDEND`, `SPLIT`, `BONUS`), excl/incl fee analytics with SVG equity curve vs. benchmark, formula-safe CSV export, and automatic closed-trade Track Record linkage (`reliability.py`).
 6. **Tamper-Evident Audit Ledger (`backend/app/services/audit.py`)**: Chains every state change with SHA-256 `prev_hash` → `entry_hash` verification.
 
 ---
 
 ## 6. Technologies
 
-- **Frontend**: React 18, TypeScript, Vite, CSS (`#000000` dark financial terminal UI, responsive SVG charts, WCAG AA contrast)
-- **Backend & Validation**: Python 3.13+, `uv`, FastAPI, Pydantic v2, `pydantic-settings`, Uvicorn
+- **Frontend**: React 19, TypeScript, Vite (lazy-split bundles), Driver.js (bilingual EN/Hindi product tour), responsive SVG charts, accessible keyboard navigation & Web Speech voice guidance (EN + Hindi)
+- **Backend & Validation**: Python 3.13+, `uv`, FastAPI, Pydantic v2, `pydantic-settings` (`SIGNALDESK_*` config-driven rules), Uvicorn
 - **Database & Migrations**: SQLite (WAL mode, `PRAGMA foreign_keys=ON`, online backup/restore), SQLAlchemy 2.x, Alembic
 - **API Contract**: OpenAPI 3.1 (`docs/api/openapi.yaml`)
-- **Security**: `scrypt` password hashing, HMAC-SHA256 JWT with token revocation (`jti`), SSRF DNS/IP/obfuscated-IP guardrails, multi-layer Unicode NFKC prompt-injection isolation, sliding-window rate limiting, SHA-256 tamper-evident audit chain, log credential redaction
-- **Testing & Quality**: `pytest`, `httpx`, `ruff`, `vitest`, `@testing-library/react`, `tsc`
+- **Security**: `scrypt` password hashing, HMAC-SHA256 JWT with token revocation (`jti`), idempotency keys, SSRF DNS/IP/obfuscated-IP guardrails, multi-layer Unicode NFKC prompt-injection isolation, sliding-window rate limiting, formula-safe CSV export, SHA-256 tamper-evident audit chain, log credential redaction
+- **Testing & Quality**: `pytest`, `httpx`, `ruff` (including Bandit `S` checks), `vitest`, `@testing-library/react`, `tsc`
 
 ---
 
@@ -103,18 +103,19 @@ In accordance with project compliance disclosure requirements:
 
 ## 10. Assumptions and Limitations
 
-- **Uncalibrated Analytical Intervals**: Forecast lower/central/upper/downside estimates are deterministic analytical intervals and are explicitly labelled uncalibrated until sufficient out-of-sample outcomes are evaluated (`evaluated_forecasts >= 5` and `interval_coverage_rate >= 0.65`).
+- **Uncalibrated Analytical Intervals**: Forecast lower/central/upper/downside estimates are deterministic analytical intervals and are explicitly labelled uncalibrated until sufficient out-of-sample outcomes are evaluated (`evaluated_forecasts >= reliability_warming_min_samples` and `interval_coverage_rate >= 0.65`).
 - **Unofficial Market Feeds**: `yfinance` and NSE public endpoints may experience throttling, schema changes, or downtime; fallback snapshots are clearly labelled `is_cached_fallback=true`.
 - **Single-Node State**: Default SQLite WAL configuration and in-process rate limiter/job semaphore target single-instance deployments; horizontal scaling would replace SQLite with PostgreSQL and move rate-limit/job locks to Redis.
-- **Educational Scope**: Virtual portfolio capital (₹10,00,000 default), simulated fills, and tax estimates are approximations for paper trading only and do not constitute financial advice.
+- **Educational Scope**: Virtual portfolio capital (`SIGNALDESK_DEFAULT_STARTING_CAPITAL`, default ₹10,00,000), simulated fills, and tax estimates are approximations for paper trading only and do not constitute financial advice.
 
 ---
 
 ## Dashboard Sections
 
 1. **Find Best Opportunity** — One-click baseline stock scanner with scan coverage, exclusion reasons, data freshness, top return candidate, risk-adjusted alternative, and `NO_RELIABLE_OPPORTUNITY` handling.
-2. **Buy / Sell Signals** — Backend-driven signal lifecycle (`NO_SIGNAL`, `WATCH`, `BUY_CONDITION_MET`, `HOLD`, `EXIT_CONDITION_MET`, `CLOSED`, `EXPIRED`, `RECHECK_REQUIRED`, `WAIT`), entry/exit/position sizing, INR price & uncertainty chart, and manual paper trading.
-3. **Research & Evidence** — 3-axis claim verification (`factual_status`, `fake_dispute_status`, `security_status`), live judge feed item submission + instant re-run, two-stage confirmed-fake workflow, 4-agent debate (`BULL`, `BEAR`, `RISK`, `JUDGE`), Baseline vs. Scenario isolation + Market Shocks, reliability guard, and SHA-256 audit log.
+2. **Buy / Sell Signals** — Backend-driven signal lifecycle (`NO_SIGNAL`, `WATCH`, `BUY_CONDITION_MET`, `HOLD`, `EXIT_CONDITION_MET`, `CLOSED`, `EXPIRED`, `RECHECK_REQUIRED`, `WAIT`), entry/exit/position sizing, confidence intervals & blockers, and INR price & uncertainty chart.
+3. **Paper Trading** — Isolated simulated execution (`MARKET`, `LIMIT`, `STOP_LOSS`, `TAKE_PROFIT`), Indian delivery/intraday fees & slippage, bracket triggers, partial/full close, NSE calendar queuing/blocking, corporate actions, multi-portfolio management, excl/incl fee analytics with equity curve vs. benchmark, and formula-safe CSV export.
+4. **Research & Evidence** — 3-axis claim verification (`factual_status`, `fake_dispute_status`, `security_status`), live judge feed item submission + instant re-run, two-stage confirmed-fake workflow, 4-agent debate (`BULL`, `BEAR`, `RISK`, `JUDGE`), Baseline vs. Scenario isolation + Market Shocks, Track Record & Accuracy, and SHA-256 audit log.
 
 ## Local Development Quickstart
 

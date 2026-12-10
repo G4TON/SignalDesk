@@ -45,17 +45,21 @@ from app.services.market_data import (
     resolve_instrument,
     seed_instruments_if_empty,
 )
-from app.services.paper_trading import (
+from app.services.paper_analytics import (
     apply_corporate_action,
-    cancel_paper_order,
     compute_portfolio_analytics,
-    create_paper_portfolio,
-    evaluate_stop_target_triggers,
-    execute_paper_trade,
     export_trades_csv,
+)
+from app.services.paper_orders import (
+    cancel_paper_order,
+    evaluate_stop_target_triggers,
+    submit_paper_order,
+)
+from app.services.paper_trading import (
+    create_paper_portfolio,
+    execute_paper_trade,
     get_or_create_baseline_portfolio,
     reset_paper_portfolio,
-    submit_paper_order,
 )
 
 router = APIRouter(

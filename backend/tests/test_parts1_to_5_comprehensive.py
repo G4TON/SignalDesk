@@ -321,11 +321,16 @@ def test_part3_and_part4_orders_close_brackets_market_hours_guardrails_and_csv(c
     assert trig.status_code == 200
     assert any(t["trigger_reason"] == "TAKE_PROFIT" for t in trig.json())
 
-    # CSV trade history export works
+    # CSV trade history export works and neutralizes formula injection
     csv_resp = client.get(f"/api/v1/portfolios/{pid}/trades/export", headers=headers)
     assert csv_resp.status_code == 200
     assert "text/csv" in csv_resp.headers["content-type"]
     assert "signal_snapshot" in csv_resp.text
+
+    from app.services.paper_analytics import _safe_csv_cell
+    assert _safe_csv_cell("=HYPERLINK(\"http://evil\",\"click\")").startswith("'=")
+    assert _safe_csv_cell("+SUM(A1:A2)").startswith("'+")
+    assert _safe_csv_cell("Regular trade note") == "Regular trade note"
 
 
 def test_part2_confidence_volatility_stop_rr_and_blockers(client, db_session, monkeypatch) -> None:

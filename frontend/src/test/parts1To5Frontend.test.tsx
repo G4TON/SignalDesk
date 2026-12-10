@@ -423,6 +423,10 @@ describe("Parts 1 to 5 Comprehensive Frontend Verification", () => {
     await user.click(screen.getByRole("button", { name: /Check Triggers/i }));
     await waitFor(() => expect(trigSpy).toHaveBeenCalledWith("pf-syn-1"));
 
+    // Analytics SVG Equity Curve vs Benchmark + View Table toggle
+    expect(screen.getByText(/Equity Curve vs\. Benchmark/i)).toBeInTheDocument();
+    expect(screen.getByRole("img", { name: /Equity Curve vs\. Benchmark/i })).toBeInTheDocument();
+
     // Corporate Action + Reset
     await user.click(screen.getByRole("button", { name: /Apply Action/i }));
     await waitFor(() =>

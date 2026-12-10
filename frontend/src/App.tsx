@@ -1,19 +1,29 @@
-import { useCallback, useEffect, useState } from "react";
+import { Suspense, lazy, useCallback, useEffect, useState } from "react";
 import { ApiError, getStoredToken, setStoredToken, setUnauthorizedHandler } from "./api/client";
 import { api } from "./api/endpoints";
 import { AccessibilityModal } from "./components/AccessibilityModal";
 import { AuthModal } from "./components/AuthModal";
-import { ErrorBanner } from "./components/EmptyErrorState";
+import { ErrorBanner, LoadingPanel } from "./components/EmptyErrorState";
 import { Header, type ActiveSection } from "./components/Header";
-import { SectionEvidence, type EvidenceTab } from "./components/SectionEvidence";
-import { SectionPaperTrading } from "./components/SectionPaperTrading";
-import { SectionScanner } from "./components/SectionScanner";
-import { SectionSignals } from "./components/SectionSignals";
+import type { EvidenceTab } from "./components/SectionEvidence";
 import { SidebarNav, type NavDestination } from "./components/SidebarNav";
 import { LanguageProvider, useLanguage } from "./context/LanguageContext";
 import { ThemeProvider } from "./context/ThemeContext";
 import { VoiceProvider, useVoice } from "./context/VoiceContext";
 import { useProductTour } from "./hooks/useProductTour";
+
+const SectionEvidence = lazy(() =>
+  import("./components/SectionEvidence").then((m) => ({ default: m.SectionEvidence })),
+);
+const SectionPaperTrading = lazy(() =>
+  import("./components/SectionPaperTrading").then((m) => ({ default: m.SectionPaperTrading })),
+);
+const SectionScanner = lazy(() =>
+  import("./components/SectionScanner").then((m) => ({ default: m.SectionScanner })),
+);
+const SectionSignals = lazy(() =>
+  import("./components/SectionSignals").then((m) => ({ default: m.SectionSignals })),
+);
 import type {
   HealthResponse,
   InstrumentOut,
@@ -268,68 +278,70 @@ function AppContent({ autoTour }: { autoTour: boolean }) {
             />
           ) : null}
 
-          {activeSection === "SCANNER" ? (
-            <div id="panel-scanner" role="tabpanel" aria-labelledby="tab-scanner">
-              <SectionScanner
-                instruments={instruments}
-                onInspectSignals={handleInspectSignals}
-                onInspectEvidence={handleInspectEvidence}
-                language={language}
-              />
-            </div>
-          ) : null}
+          <Suspense fallback={<LoadingPanel label={t.common.loadingLive} />}>
+            {activeSection === "SCANNER" ? (
+              <div id="panel-scanner" role="tabpanel" aria-labelledby="tab-scanner">
+                <SectionScanner
+                  instruments={instruments}
+                  onInspectSignals={handleInspectSignals}
+                  onInspectEvidence={handleInspectEvidence}
+                  language={language}
+                />
+              </div>
+            ) : null}
 
-          {activeSection === "SIGNALS" ? (
-            <div id="panel-signals" role="tabpanel" aria-labelledby="tab-signals">
-              <SectionSignals
-                instruments={instruments}
-                selectedInstrumentId={selectedInstrumentId}
-                onSelectInstrument={setSelectedInstrumentId}
-                onInspectEvidence={handleInspectEvidence}
-                onOpenPaperTrading={(id) => {
-                  setSelectedInstrumentId(id);
-                  handleSelectNav("PAPER_TRADING");
-                }}
-                user={user}
-                onOpenAuth={() => setShowAuthModal(true)}
-                reliability={reliability}
-                language={language}
-              />
-            </div>
-          ) : null}
+            {activeSection === "SIGNALS" ? (
+              <div id="panel-signals" role="tabpanel" aria-labelledby="tab-signals">
+                <SectionSignals
+                  instruments={instruments}
+                  selectedInstrumentId={selectedInstrumentId}
+                  onSelectInstrument={setSelectedInstrumentId}
+                  onInspectEvidence={handleInspectEvidence}
+                  onOpenPaperTrading={(id) => {
+                    setSelectedInstrumentId(id);
+                    handleSelectNav("PAPER_TRADING");
+                  }}
+                  user={user}
+                  onOpenAuth={() => setShowAuthModal(true)}
+                  reliability={reliability}
+                  language={language}
+                />
+              </div>
+            ) : null}
 
-          {activeSection === "PAPER_TRADING" ? (
-            <div id="panel-paper" role="tabpanel" aria-labelledby="tab-paper">
-              <SectionPaperTrading
-                instruments={instruments}
-                selectedInstrumentId={selectedInstrumentId}
-                onSelectInstrument={setSelectedInstrumentId}
-                onInspectSignals={handleInspectSignals}
-                user={user}
-                onOpenAuth={() => setShowAuthModal(true)}
-                language={language}
-              />
-            </div>
-          ) : null}
+            {activeSection === "PAPER_TRADING" ? (
+              <div id="panel-paper" role="tabpanel" aria-labelledby="tab-paper">
+                <SectionPaperTrading
+                  instruments={instruments}
+                  selectedInstrumentId={selectedInstrumentId}
+                  onSelectInstrument={setSelectedInstrumentId}
+                  onInspectSignals={handleInspectSignals}
+                  user={user}
+                  onOpenAuth={() => setShowAuthModal(true)}
+                  language={language}
+                />
+              </div>
+            ) : null}
 
-          {activeSection === "EVIDENCE" ? (
-            <div id="panel-evidence" role="tabpanel" aria-labelledby="tab-evidence">
-              <SectionEvidence
-                instruments={instruments}
-                selectedInstrumentId={selectedInstrumentId}
-                onSelectInstrument={setSelectedInstrumentId}
-                user={user}
-                onOpenAuth={() => setShowAuthModal(true)}
-                reliability={reliability}
-                onRefreshReliability={() => {
-                  void api.getReliability().then(setReliability).catch(() => {});
-                }}
-                language={language}
-                activeSubTab={evidenceSubTab}
-                onSubTabChange={handleEvidenceSubTabChange}
-              />
-            </div>
-          ) : null}
+            {activeSection === "EVIDENCE" ? (
+              <div id="panel-evidence" role="tabpanel" aria-labelledby="tab-evidence">
+                <SectionEvidence
+                  instruments={instruments}
+                  selectedInstrumentId={selectedInstrumentId}
+                  onSelectInstrument={setSelectedInstrumentId}
+                  user={user}
+                  onOpenAuth={() => setShowAuthModal(true)}
+                  reliability={reliability}
+                  onRefreshReliability={() => {
+                    void api.getReliability().then(setReliability).catch(() => {});
+                  }}
+                  language={language}
+                  activeSubTab={evidenceSubTab}
+                  onSubTabChange={handleEvidenceSubTabChange}
+                />
+              </div>
+            ) : null}
+          </Suspense>
         </main>
       </div>
 

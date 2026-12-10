@@ -267,6 +267,25 @@ export interface UiDictionary {
     corpActionsHeading: string;
     applyCorpActionBtn: string;
     refVsFill: string;
+    portfolioNameLabel: string;
+    capitalLabel: string;
+    newCapitalLabel: string;
+    createBtn: string;
+    confirmResetBtn: string;
+    riskCapsLabel: string;
+    guardrailNotice: string;
+    noOpenPositions: string;
+    notesPlaceholder: string;
+    stopTargetCol: string;
+    actionsCol: string;
+    timeCol: string;
+    notesCol: string;
+    avgWinLabel: string;
+    avgLossLabel: string;
+    equityCurveTitle: string;
+    portfolioInclLegend: string;
+    portfolioExclLegend: string;
+    benchmarkLegend: string;
   };
   rules: {
     heading: string;
@@ -834,6 +853,25 @@ export const DICTIONARY: Record<AppLanguage, UiDictionary> = {
       corpActionsHeading: "Apply Corporate Action",
       applyCorpActionBtn: "Apply Action",
       refVsFill: "Ref / Fill",
+      portfolioNameLabel: "Portfolio Name",
+      capitalLabel: "Capital (₹)",
+      newCapitalLabel: "New Starting Capital (₹)",
+      createBtn: "Create",
+      confirmResetBtn: "Confirm Reset",
+      riskCapsLabel: "Risk Caps",
+      guardrailNotice: "Buying outside an active BUY zone requires explicit guardrail confirmation.",
+      noOpenPositions: "No open positions in this portfolio.",
+      notesPlaceholder: "Optional trade rationale...",
+      stopTargetCol: "Stop / Target",
+      actionsCol: "Actions",
+      timeCol: "Time (IST)",
+      notesCol: "Notes / Trigger / Snapshot",
+      avgWinLabel: "Avg Win (Excl / Incl)",
+      avgLossLabel: "Avg Loss (Excl / Incl)",
+      equityCurveTitle: "Equity Curve vs. Benchmark",
+      portfolioInclLegend: "Portfolio (Incl. Fees)",
+      portfolioExclLegend: "Portfolio (Excl. Fees)",
+      benchmarkLegend: "Benchmark Proxy",
     },
     rules: {
       heading: "Signal Rules, Invalidation & State Transition",
@@ -1603,6 +1641,25 @@ export const DICTIONARY: Record<AppLanguage, UiDictionary> = {
       corpActionsHeading: "कॉर्पोरेट एक्शन लागू करें",
       applyCorpActionBtn: "लागू करें",
       refVsFill: "रेफ / फिल",
+      portfolioNameLabel: "पोर्टफोलियो नाम",
+      capitalLabel: "पूंजी (₹)",
+      newCapitalLabel: "नई शुरुआती पूंजी (₹)",
+      createBtn: "बनाएं",
+      confirmResetBtn: "रीसेट पुष्टि करें",
+      riskCapsLabel: "जोखिम सीमाएं",
+      guardrailNotice: "सक्रिय BUY सीमा से बाहर खरीदने के लिए स्पष्ट पुष्टि आवश्यक है।",
+      noOpenPositions: "इस पोर्टफोलियो में अभी कोई खुला शेयर नहीं है।",
+      notesPlaceholder: "वैकल्पिक ट्रेड कारण लिखें...",
+      stopTargetCol: "स्टॉप / लक्ष्य",
+      actionsCol: "कार्रवाई",
+      timeCol: "समय (IST)",
+      notesCol: "नोट / ट्रिगर / स्नैपशॉट",
+      avgWinLabel: "औसत लाभ (बिना/सहित शुल्क)",
+      avgLossLabel: "औसत हानि (बिना/सहित शुल्क)",
+      equityCurveTitle: "इक्विटी कर्व बनाम बेंचमार्क",
+      portfolioInclLegend: "पोर्टफोलियो (शुल्क सहित)",
+      portfolioExclLegend: "पोर्टफोलियो (बिना शुल्क)",
+      benchmarkLegend: "बेंचमार्क सूचकांक",
     },
     rules: {
       heading: "संकेत नियम और स्थिति बदलाव",
