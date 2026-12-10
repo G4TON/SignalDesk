@@ -1,4 +1,4 @@
-import { useId, useState } from "react";
+import { useId, useMemo, useState } from "react";
 import type { ForecastOut, ForecastPoint, MarketDataRecordOut } from "../types/api";
 import { formatInr, formatPct, formatSignedPct, formatTimestampIst } from "../utils/format";
 
@@ -24,96 +24,127 @@ function isValidForecastPoint(pt: ForecastPoint): boolean {
   );
 }
 
+/**
+ * Accessible INR price & uncertainty chart distinguishing the verified reference snapshot
+ * from backend-projected central, lower/upper band, and downside trajectories.
+ */
 export function PriceForecastChart({ forecast, marketData }: PriceForecastChartProps) {
   const chartTitleId = useId();
   const [activeIndex, setActiveIndex] = useState<number | null>(null);
   const [showDataTable, setShowDataTable] = useState(false);
+
+  const width = 760;
+  const height = 290;
+  const pad = { top: 22, right: 24, bottom: 44, left: 82 };
+
+  const geometry = useMemo(() => {
+    if (!forecast) return null;
+    const series = Array.isArray(forecast.projected_series) ? forecast.projected_series : [];
+    const allPointsValid = series.length >= 2 && series.every(isValidForecastPoint);
+    const startPriceValid = Number.isFinite(forecast.starting_price) && forecast.starting_price > 0;
+    if (!allPointsValid || !startPriceValid) {
+      return { valid: false as const, seriesCount: series.length };
+    }
+
+    const plotW = width - pad.left - pad.right;
+    const plotH = height - pad.top - pad.bottom;
+
+    const allValues = [
+      forecast.starting_price,
+      ...series.flatMap((p) => [p.lower_price, p.central_price, p.upper_price, p.downside_price]),
+    ];
+    const rawMin = Math.min(...allValues);
+    const rawMax = Math.max(...allValues);
+    const span = Math.max(1, rawMax - rawMin);
+    const yMin = Math.max(0, rawMin - span * 0.12);
+    const yMax = rawMax + span * 0.12;
+
+    const minDay = series[0]?.day_offset ?? 0;
+    const maxDay = Math.max(minDay + 1, series[series.length - 1]?.day_offset ?? 1);
+
+    const xForDay = (day: number) => pad.left + ((day - minDay) / (maxDay - minDay)) * plotW;
+    const yForPrice = (price: number) =>
+      pad.top + plotH - ((price - yMin) / Math.max(1e-6, yMax - yMin)) * plotH;
+
+    const pathFor = (accessor: (p: ForecastPoint) => number) =>
+      series
+        .map(
+          (pt, idx) =>
+            `${idx === 0 ? "M" : "L"}${xForDay(pt.day_offset).toFixed(1)},${yForPrice(accessor(pt)).toFixed(1)}`,
+        )
+        .join(" ");
+
+    const upperPoints = series.map(
+      (pt) => `${xForDay(pt.day_offset).toFixed(1)},${yForPrice(pt.upper_price).toFixed(1)}`,
+    );
+    const lowerPointsReversed = [...series]
+      .reverse()
+      .map((pt) => `${xForDay(pt.day_offset).toFixed(1)},${yForPrice(pt.lower_price).toFixed(1)}`);
+
+    return {
+      valid: true as const,
+      series,
+      plotH,
+      minDay,
+      yTicks: [0, 0.25, 0.5, 0.75, 1].map((t) => yMin + t * (yMax - yMin)),
+      xTickIndices: Array.from(
+        new Set([0, Math.floor((series.length - 1) / 2), series.length - 1]),
+      ),
+      refY: yForPrice(forecast.starting_price),
+      bandPolygon: [...upperPoints, ...lowerPointsReversed].join(" "),
+      upperPath: pathFor((p) => p.upper_price),
+      lowerPath: pathFor((p) => p.lower_price),
+      downsidePath: pathFor((p) => p.downside_price),
+      centralPath: pathFor((p) => p.central_price),
+      points: series.map((pt) => ({
+        pt,
+        cx: xForDay(pt.day_offset),
+        cy: yForPrice(pt.central_price),
+      })),
+    };
+  }, [forecast]);
 
   if (!forecast) {
     return (
       <div className="panel-elevated stack-sm" role="status">
         <strong>Price &amp; Forecast Chart Unavailable</strong>
         <p className="muted small" style={{ margin: 0 }}>
-          No forecast run is selected. Run an analysis or select a signal to view backend-computed
-          price projections.
+          Select a signal or run an analysis to view backend-computed price projections.
         </p>
       </div>
     );
   }
 
-  const series = Array.isArray(forecast.projected_series) ? forecast.projected_series : [];
-  const allPointsValid = series.length >= 2 && series.every(isValidForecastPoint);
-  const startPriceValid = Number.isFinite(forecast.starting_price) && forecast.starting_price > 0;
-
-  if (!allPointsValid || !startPriceValid) {
+  if (!geometry || !geometry.valid) {
     return (
       <div className="banner banner-warning" role="status">
         <div className="stack-sm">
           <strong>Incomplete or Invalid Chart Data</strong>
           <p className="small" style={{ margin: 0 }}>
             The backend forecast response did not contain a valid multi-point price trajectory (
-            {series.length} point(s) received). No synthetic price points are generated on the
-            frontend.
+            {geometry?.seriesCount ?? 0} point(s) received). No synthetic price points are generated
+            on the frontend.
           </p>
         </div>
       </div>
     );
   }
 
-  const width = 760;
-  const height = 290;
-  const pad = { top: 22, right: 24, bottom: 44, left: 82 };
-  const plotW = width - pad.left - pad.right;
-  const plotH = height - pad.top - pad.bottom;
-
-  const allValues = [
-    forecast.starting_price,
-    ...series.flatMap((p) => [p.lower_price, p.central_price, p.upper_price, p.downside_price]),
-  ];
-  const rawMin = Math.min(...allValues);
-  const rawMax = Math.max(...allValues);
-  const span = Math.max(1, rawMax - rawMin);
-  const yMin = Math.max(0, rawMin - span * 0.12);
-  const yMax = rawMax + span * 0.12;
-
-  const minDay = series[0]?.day_offset ?? 0;
-  const maxDay = Math.max(minDay + 1, series[series.length - 1]?.day_offset ?? 1);
-
-  const xForDay = (day: number) => pad.left + ((day - minDay) / (maxDay - minDay)) * plotW;
-  const yForPrice = (price: number) =>
-    pad.top + plotH - ((price - yMin) / Math.max(1e-6, yMax - yMin)) * plotH;
-
-  const pathFor = (accessor: (p: ForecastPoint) => number) =>
-    series
-      .map((pt, idx) => `${idx === 0 ? "M" : "L"}${xForDay(pt.day_offset).toFixed(1)},${yForPrice(accessor(pt)).toFixed(1)}`)
-      .join(" ");
-
-  const upperPoints = series.map(
-    (pt) => `${xForDay(pt.day_offset).toFixed(1)},${yForPrice(pt.upper_price).toFixed(1)}`,
-  );
-  const lowerPointsReversed = [...series]
-    .reverse()
-    .map((pt) => `${xForDay(pt.day_offset).toFixed(1)},${yForPrice(pt.lower_price).toFixed(1)}`);
-  const bandPolygon = [...upperPoints, ...lowerPointsReversed].join(" ");
-
-  const yTicks = [0, 0.25, 0.5, 0.75, 1].map((t) => yMin + t * (yMax - yMin));
-  const xTickIndices = Array.from(
-    new Set([0, Math.floor((series.length - 1) / 2), series.length - 1]),
-  );
-
-  const refY = yForPrice(forecast.starting_price);
-  const activePt = activeIndex !== null ? series[activeIndex] ?? null : null;
+  const activePt = activeIndex !== null ? geometry.series[activeIndex] ?? null : null;
 
   return (
     <div className="panel-elevated stack-md">
       <div className="split-row">
         <div>
           <h4 id={chartTitleId} className="card-title">
-            {forecast.ticker} — Reference Snapshot &amp; {forecast.forecast_horizon} Projected Price Range (INR)
+            {forecast.ticker} — Reference Snapshot &amp; {forecast.forecast_horizon} Projected Price
+            Range (INR)
           </h4>
           <div className="small muted">
-            Price Unit: INR (₹) · Benchmark: {forecast.benchmark} · Horizon: {forecast.forecast_horizon} ·
-            Uncertainty (σ): {formatPct(forecast.forecast_uncertainty, 2)}
+            Price Unit: INR (₹) · Benchmark: {forecast.benchmark} · Horizon:{" "}
+            {forecast.forecast_horizon} · Uncertainty (σ):{" "}
+            {formatPct(forecast.forecast_uncertainty, 2)} · Positive Prob:{" "}
+            {formatPct(forecast.probability_positive, 0)}
           </div>
         </div>
         <div className="row-wrap">
@@ -156,9 +187,20 @@ export function PriceForecastChart({ forecast, marketData }: PriceForecastChartP
         </span>
         <span className="row-wrap">
           <svg width="22" height="12" aria-hidden="true">
-            <rect x="0" y="1" width="22" height="10" fill="rgba(56, 189, 248, 0.22)" stroke="#38bdf8" strokeOpacity="0.45" />
+            <rect
+              x="0"
+              y="1"
+              width="22"
+              height="10"
+              fill="rgba(56, 189, 248, 0.22)"
+              stroke="#38bdf8"
+              strokeOpacity="0.45"
+            />
           </svg>
-          <span>Lower–Upper Range ({formatSignedPct(forecast.lower_estimate)} to {formatSignedPct(forecast.upper_estimate)})</span>
+          <span>
+            Lower–Upper Range ({formatSignedPct(forecast.lower_estimate)} to{" "}
+            {formatSignedPct(forecast.upper_estimate)})
+          </span>
         </span>
         <span className="row-wrap">
           <svg width="22" height="10" aria-hidden="true">
@@ -185,9 +227,13 @@ export function PriceForecastChart({ forecast, marketData }: PriceForecastChartP
           style={{ width: "100%", minWidth: 520, height: "auto", display: "block" }}
           onMouseLeave={() => setActiveIndex(null)}
         >
-          {/* Horizontal gridlines & INR Y-axis */}
-          {yTicks.map((val, idx) => {
-            const y = yForPrice(val);
+          {geometry.yTicks.map((val, idx) => {
+            const minVal = geometry.yTicks[0] ?? 0;
+            const maxVal = geometry.yTicks[geometry.yTicks.length - 1] ?? 1;
+            const y =
+              pad.top +
+              geometry.plotH -
+              ((val - minVal) / Math.max(1e-6, maxVal - minVal)) * geometry.plotH;
             return (
               <g key={idx}>
                 <line
@@ -202,7 +248,7 @@ export function PriceForecastChart({ forecast, marketData }: PriceForecastChartP
                   x={pad.left - 8}
                   y={y + 4}
                   textAnchor="end"
-                  fill="#9fb0c7"
+                  fill="#93a8c4"
                   fontSize="11"
                   fontFamily="IBM Plex Mono, monospace"
                 >
@@ -212,52 +258,57 @@ export function PriceForecastChart({ forecast, marketData }: PriceForecastChartP
             );
           })}
 
-          {/* Reference historical starting price horizontal line */}
           <line
             x1={pad.left}
-            y1={refY}
+            y1={geometry.refY}
             x2={width - pad.right}
-            y2={refY}
+            y2={geometry.refY}
             stroke="#94a3b8"
             strokeOpacity="0.45"
             strokeWidth="1.2"
           />
 
-          {/* Uncertainty band polygon (Lower to Upper) */}
-          <polygon points={bandPolygon} fill="rgba(56, 189, 248, 0.16)" />
-          <path d={pathFor((p) => p.upper_price)} fill="none" stroke="#38bdf8" strokeOpacity="0.45" strokeWidth="1.2" />
-          <path d={pathFor((p) => p.lower_price)} fill="none" stroke="#38bdf8" strokeOpacity="0.45" strokeWidth="1.2" />
-
-          {/* Downside scenario dashed red */}
+          <polygon points={geometry.bandPolygon} fill="rgba(56, 189, 248, 0.16)" />
           <path
-            d={pathFor((p) => p.downside_price)}
+            d={geometry.upperPath}
+            fill="none"
+            stroke="#38bdf8"
+            strokeOpacity="0.45"
+            strokeWidth="1.2"
+          />
+          <path
+            d={geometry.lowerPath}
+            fill="none"
+            stroke="#38bdf8"
+            strokeOpacity="0.45"
+            strokeWidth="1.2"
+          />
+          <path
+            d={geometry.downsidePath}
             fill="none"
             stroke="#f87171"
             strokeWidth="2"
             strokeDasharray="3 4"
           />
-
-          {/* Central forecast dashed sky-blue (visually distinct from solid historical anchor) */}
           <path
-            d={pathFor((p) => p.central_price)}
+            d={geometry.centralPath}
             fill="none"
             stroke="#38bdf8"
             strokeWidth="2.5"
             strokeDasharray="7 4"
           />
 
-          {/* Historical / Reference Anchor Point at Day 0 */}
           <circle
-            cx={xForDay(minDay)}
-            cy={refY}
+            cx={geometry.points[0]?.cx ?? pad.left}
+            cy={geometry.refY}
             r="5.5"
             fill="#eef2f6"
             stroke="#080c12"
             strokeWidth="2"
           />
           <text
-            x={xForDay(minDay) + 8}
-            y={refY - 8}
+            x={(geometry.points[0]?.cx ?? pad.left) + 8}
+            y={geometry.refY - 8}
             fill="#eef2f6"
             fontSize="10.5"
             fontFamily="IBM Plex Mono, monospace"
@@ -265,32 +316,39 @@ export function PriceForecastChart({ forecast, marketData }: PriceForecastChartP
             Ref: {formatInr(forecast.starting_price)}
           </text>
 
-          {/* X-axis labels */}
-          {xTickIndices.map((idx) => {
-            const pt = series[idx];
-            if (!pt) return null;
-            const x = xForDay(pt.day_offset);
+          {geometry.xTickIndices.map((idx) => {
+            const item = geometry.points[idx];
+            if (!item) return null;
             return (
-              <g key={pt.day_offset}>
-                <line x1={x} y1={pad.top + plotH} x2={x} y2={pad.top + plotH + 5} stroke="#475569" />
+              <g key={item.pt.day_offset}>
+                <line
+                  x1={item.cx}
+                  y1={pad.top + geometry.plotH}
+                  x2={item.cx}
+                  y2={pad.top + geometry.plotH + 5}
+                  stroke="#475569"
+                />
                 <text
-                  x={x}
-                  y={pad.top + plotH + 18}
-                  textAnchor={idx === 0 ? "start" : idx === series.length - 1 ? "end" : "middle"}
-                  fill="#9fb0c7"
+                  x={item.cx}
+                  y={pad.top + geometry.plotH + 18}
+                  textAnchor={
+                    idx === 0
+                      ? "start"
+                      : idx === geometry.points.length - 1
+                        ? "end"
+                        : "middle"
+                  }
+                  fill="#93a8c4"
                   fontSize="11"
                   fontFamily="IBM Plex Mono, monospace"
                 >
-                  {pt.date_label} (+{pt.day_offset}D)
+                  {item.pt.date_label} (+{item.pt.day_offset}D)
                 </text>
               </g>
             );
           })}
 
-          {/* Interactive hover/focus points */}
-          {series.map((pt, idx) => {
-            const cx = xForDay(pt.day_offset);
-            const cy = yForPrice(pt.central_price);
+          {geometry.points.map(({ pt, cx, cy }, idx) => {
             const isActive = activeIndex === idx;
             return (
               <g key={pt.day_offset}>
@@ -299,7 +357,7 @@ export function PriceForecastChart({ forecast, marketData }: PriceForecastChartP
                     x1={cx}
                     y1={pad.top}
                     x2={cx}
-                    y2={pad.top + plotH}
+                    y2={pad.top + geometry.plotH}
                     stroke="#38bdf8"
                     strokeOpacity="0.5"
                   />
@@ -314,6 +372,12 @@ export function PriceForecastChart({ forecast, marketData }: PriceForecastChartP
                   aria-label={`Day +${pt.day_offset} (${pt.date_label}): Central ${formatInr(pt.central_price)}, Range ${formatInr(pt.lower_price)} to ${formatInr(pt.upper_price)}, Downside ${formatInr(pt.downside_price)}`}
                   onMouseEnter={() => setActiveIndex(idx)}
                   onFocus={() => setActiveIndex(idx)}
+                  onKeyDown={(e) => {
+                    if (e.key === "Enter" || e.key === " ") {
+                      e.preventDefault();
+                      setActiveIndex(idx);
+                    }
+                  }}
                   onBlur={() => setActiveIndex(null)}
                 />
               </g>
@@ -322,7 +386,6 @@ export function PriceForecastChart({ forecast, marketData }: PriceForecastChartP
         </svg>
       </div>
 
-      {/* Point readout */}
       <div className="split-row small" aria-live="polite">
         {activePt ? (
           <div className="row-wrap mono">
@@ -341,8 +404,7 @@ export function PriceForecastChart({ forecast, marketData }: PriceForecastChartP
           </span>
         )}
         <span className="muted">
-          Note: Historical anchor uses the verified backend market snapshot; no historical bars are
-          fabricated.
+          Note: Historical anchor uses the verified backend snapshot; no bars are fabricated.
         </span>
       </div>
 
@@ -362,7 +424,7 @@ export function PriceForecastChart({ forecast, marketData }: PriceForecastChartP
               </tr>
             </thead>
             <tbody className="mono">
-              {series.map((pt) => (
+              {geometry.series.map((pt) => (
                 <tr key={pt.day_offset}>
                   <td>+{pt.day_offset}D</td>
                   <td>{pt.date_label}</td>

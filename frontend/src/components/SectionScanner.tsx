@@ -1,31 +1,21 @@
-import { useCallback, useEffect, useMemo, useState } from "react";
-import {
-  AlertTriangle,
-  ArrowRight,
-  CheckCircle2,
-  Clock,
-  Loader2,
-  Radar,
-  ShieldAlert,
-  TrendingUp,
-} from "lucide-react";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { AlertTriangle, CheckCircle2, Clock, Loader2, Radar } from "lucide-react";
 import { ApiError } from "../api/client";
 import { api } from "../api/endpoints";
 import type {
   ForecastOut,
   InstrumentOut,
-  ScanCandidateOut,
   ScanCoverageOut,
   ScanResultOut,
 } from "../types/api";
 import {
   formatInteger,
-  formatPct,
   formatSignedPct,
   formatTimestampIst,
 } from "../utils/format";
 import { sanitizeDisplayText } from "../utils/security";
 import { EmptyStatePanel, ErrorBanner, LoadingPanel } from "./EmptyErrorState";
+import { ScanCandidateCard } from "./scanner/ScanCandidateCard";
 
 interface SectionScannerProps {
   instruments: InstrumentOut[];
@@ -33,6 +23,10 @@ interface SectionScannerProps {
   onInspectEvidence: (instrumentId: string) => void;
 }
 
+/**
+ * Section A — One-click baseline stock scanner with coverage transparency,
+ * exclusion reasons, and honest NO_RELIABLE_OPPORTUNITY handling.
+ */
 export function SectionScanner({
   instruments,
   onInspectSignals,
@@ -53,6 +47,14 @@ export function SectionScanner({
   const [coverageDetail, setCoverageDetail] = useState<ScanCoverageOut | null>(null);
   const [winnerForecast, setWinnerForecast] = useState<ForecastOut | null>(null);
   const [altForecast, setAltForecast] = useState<ForecastOut | null>(null);
+  const mountedRef = useRef(true);
+
+  useEffect(() => {
+    mountedRef.current = true;
+    return () => {
+      mountedRef.current = false;
+    };
+  }, []);
 
   const sectors = useMemo(() => {
     const uniq = Array.from(new Set(instruments.map((i) => i.sector))).sort();
@@ -60,12 +62,14 @@ export function SectionScanner({
   }, [instruments]);
 
   const loadScanDetails = useCallback(async (scan: ScanResultOut) => {
+    if (!mountedRef.current) return;
     setActiveScan(scan);
-    try {
-      const cov = await api.getScanCoverage(scan.scan_id);
-      setCoverageDetail(cov);
-    } catch {
+    // Avoid redundant coverage fetch when ScanResultOut already embeds coverage
+    if (scan.coverage) {
       setCoverageDetail(scan.coverage);
+    } else {
+      const cov = await api.getScanCoverage(scan.scan_id).catch(() => null);
+      if (mountedRef.current) setCoverageDetail(cov);
     }
 
     const winnerFctId = scan.winner?.forecast_id ?? null;
@@ -79,6 +83,7 @@ export function SectionScanner({
       winnerFctId ? api.getForecast(winnerFctId).catch(() => null) : Promise.resolve(null),
       altFctId ? api.getForecast(altFctId).catch(() => null) : Promise.resolve(null),
     ]);
+    if (!mountedRef.current) return;
     setWinnerForecast(wFct);
     setAltForecast(
       wFct && scan.risk_adjusted_alternative?.forecast_id === winnerFctId ? wFct : aFct,
@@ -90,6 +95,7 @@ export function SectionScanner({
     setError(null);
     try {
       const list = await api.listScans();
+      if (!mountedRef.current) return;
       setScans(list);
       if (list[0]) {
         await loadScanDetails(list[0]);
@@ -100,13 +106,14 @@ export function SectionScanner({
         setAltForecast(null);
       }
     } catch (err) {
+      if (!mountedRef.current) return;
       if (err instanceof ApiError) {
         setError({ message: err.message, code: err.code, requestId: err.requestId });
       } else {
         setError({ message: "Failed to load scan history." });
       }
     } finally {
-      setLoadingHistory(false);
+      if (mountedRef.current) setLoadingHistory(false);
     }
   }, [loadScanDetails]);
 
@@ -122,10 +129,13 @@ export function SectionScanner({
       void api
         .getScan(activeScan.scan_id)
         .then((updated) => {
+          if (!mountedRef.current) return;
           setActiveScan(updated);
           if (updated.status !== "PENDING" && updated.status !== "RUNNING") {
             void loadScanDetails(updated);
-            void api.listScans().then(setScans).catch(() => {});
+            void api.listScans().then((l) => {
+              if (mountedRef.current) setScans(l);
+            }).catch(() => {});
           }
         })
         .catch(() => {});
@@ -142,17 +152,19 @@ export function SectionScanner({
         { forecast_horizon: horizon, universe_filter: universeFilter },
         idempotencyKey,
       );
+      if (!mountedRef.current) return;
       await loadScanDetails(result);
       const list = await api.listScans().catch(() => [result]);
-      setScans(list);
+      if (mountedRef.current) setScans(list);
     } catch (err) {
+      if (!mountedRef.current) return;
       if (err instanceof ApiError) {
         setError({ message: err.message, code: err.code, requestId: err.requestId });
       } else {
         setError({ message: "Stock scan could not be started." });
       }
     } finally {
-      setScanning(false);
+      if (mountedRef.current) setScanning(false);
     }
   }
 
@@ -164,130 +176,8 @@ export function SectionScanner({
     activeScan?.status === "FAILED" ||
     activeScan?.status === "TIMED_OUT";
 
-  function renderCandidateCard(
-    title: string,
-    candidate: ScanCandidateOut,
-    forecast: ForecastOut | null,
-    isWinner: boolean,
-  ) {
-    const riskAgent = forecast?.agent_debate.find((m) => m.authorized_role === "RISK");
-    return (
-      <article
-        className="panel stack-md"
-        style={isWinner ? { borderColor: "var(--positive-border)" } : undefined}
-      >
-        <div className="split-row">
-          <div>
-            <span className={`badge ${isWinner ? "badge-positive" : "badge-info"}`}>
-              <TrendingUp size={12} aria-hidden="true" />
-              {title}
-            </span>
-            <h3 className="section-title" style={{ marginTop: 8 }}>
-              {sanitizeDisplayText(candidate.company_name)} ({candidate.ticker})
-            </h3>
-            <div className="small muted">
-              {sanitizeDisplayText(candidate.sector)} · {activeScan?.forecast_horizon} Horizon
-            </div>
-          </div>
-          <div className="row-wrap">
-            <button
-              type="button"
-              className="btn btn-sm btn-primary"
-              onClick={() => onInspectSignals(candidate.instrument_id)}
-            >
-              View Signal <ArrowRight size={13} aria-hidden="true" />
-            </button>
-            <button
-              type="button"
-              className="btn btn-sm"
-              onClick={() => onInspectEvidence(candidate.instrument_id)}
-            >
-              Evidence
-            </button>
-          </div>
-        </div>
-
-        <div className="hero-strip">
-          <div className="kpi-card">
-            <div className="kpi-label">Est. Net Return</div>
-            <div
-              className={`kpi-value mono ${(candidate.expected_net_return ?? 0) >= 0 ? "text-positive" : "text-negative"}`}
-            >
-              {formatSignedPct(candidate.expected_net_return)}
-            </div>
-            <div className="kpi-sub">After taxes &amp; costs</div>
-          </div>
-
-          <div className="kpi-card">
-            <div className="kpi-label">Potential Downside</div>
-            <div className="kpi-value mono text-negative">
-              {formatSignedPct(candidate.downside_estimate)}
-            </div>
-            <div className="kpi-sub">Tail risk bound</div>
-          </div>
-
-          <div className="kpi-card">
-            <div className="kpi-label">Win Probability</div>
-            <div className="kpi-value mono">
-              {forecast ? formatPct(forecast.probability_positive, 0) : "—"}
-            </div>
-            <div className="kpi-sub">
-              σ {forecast ? formatPct(forecast.forecast_uncertainty, 2) : "—"}
-            </div>
-          </div>
-
-          <div className="kpi-card">
-            <div className="kpi-label">Verified Evidence</div>
-            <div className="kpi-value mono">
-              {forecast ? `${forecast.evidence_ids.length} verified source(s)` : "—"}
-            </div>
-            <div className="kpi-sub">
-              Score{" "}
-              {candidate.risk_adjusted_score !== null
-                ? candidate.risk_adjusted_score.toFixed(2)
-                : "—"}
-            </div>
-          </div>
-        </div>
-
-        {riskAgent && riskAgent.risk_flags.length > 0 ? (
-          <div className="banner banner-warning small">
-            <ShieldAlert
-              size={15}
-              className="text-warning"
-              aria-hidden="true"
-              style={{ flexShrink: 0, marginTop: 2 }}
-            />
-            <div className="row-wrap">
-              <strong>Key Risks:</strong>
-              {riskAgent.risk_flags.map((flag, idx) => (
-                <span key={idx} className="badge badge-warning">
-                  {sanitizeDisplayText(flag)}
-                </span>
-              ))}
-            </div>
-          </div>
-        ) : null}
-
-        {forecast ? (
-          <details className="accordion">
-            <summary>
-              <span>Why this stock ranked &amp; uncertainty note</span>
-              <span className="small muted">Read summary</span>
-            </summary>
-            <div className="accordion-body stack-sm small muted">
-              <div>{sanitizeDisplayText(forecast.simple_explanation)}</div>
-              <div>{sanitizeDisplayText(forecast.calibration_notice)}</div>
-            </div>
-          </details>
-        ) : null}
-      </article>
-    );
-  }
-
   return (
     <section className="stack-md" aria-labelledby="scanner-heading">
-      {/* Clean Hero Scanner Bar */}
       <div className="panel stack-md">
         <div className="split-row">
           <div>
@@ -295,8 +185,7 @@ export function SectionScanner({
               Find Best Opportunity
             </h2>
             <p className="small muted" style={{ margin: "4px 0 0" }}>
-              One-click scan across verified NSE/BSE stocks. Returns are estimates, never
-              guarantees.
+              One-click scan across verified NSE/BSE stocks. Estimates only, never guaranteed.
             </p>
           </div>
           {scans.length > 1 && activeScan ? (
@@ -440,22 +329,30 @@ export function SectionScanner({
 
           {isCompleted && activeScan.outcome_status === "OPPORTUNITY_FOUND" && activeScan.winner ? (
             <div className="grid-2">
-              {renderCandidateCard(
-                "Highest Estimated Return",
-                activeScan.winner,
-                winnerForecast,
-                true,
-              )}
+              <ScanCandidateCard
+                title="Highest Estimated Return"
+                forecastHorizon={activeScan.forecast_horizon}
+                candidate={activeScan.winner}
+                forecast={winnerForecast}
+                isWinner={true}
+                onInspectSignals={onInspectSignals}
+                onInspectEvidence={onInspectEvidence}
+              />
               {activeScan.risk_adjusted_alternative ? (
-                renderCandidateCard(
-                  activeScan.risk_adjusted_alternative.instrument_id ===
+                <ScanCandidateCard
+                  title={
+                    activeScan.risk_adjusted_alternative.instrument_id ===
                     activeScan.winner.instrument_id
-                    ? "Best Risk-Adjusted (Same Pick)"
-                    : "Best Risk-Adjusted Alternative",
-                  activeScan.risk_adjusted_alternative,
-                  altForecast,
-                  false,
-                )
+                      ? "Best Risk-Adjusted (Same Pick)"
+                      : "Best Risk-Adjusted Alternative"
+                  }
+                  forecastHorizon={activeScan.forecast_horizon}
+                  candidate={activeScan.risk_adjusted_alternative}
+                  forecast={altForecast}
+                  isWinner={false}
+                  onInspectSignals={onInspectSignals}
+                  onInspectEvidence={onInspectEvidence}
+                />
               ) : (
                 <EmptyStatePanel
                   title="Single Qualifying Pick"
@@ -465,7 +362,6 @@ export function SectionScanner({
             </div>
           ) : null}
 
-          {/* Compact Coverage Strip */}
           {coverage ? (
             <div className="panel stack-sm">
               <div className="split-row">

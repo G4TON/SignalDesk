@@ -7,8 +7,8 @@
   --border-strong: #2e3f57;
 
   --text-primary: #eef2f6;
-  --text-secondary: #9fb0c7;
-  --text-muted: #70849e;
+  --text-secondary: #adc0d8;
+  --text-muted: #93a8c4;
 
   --accent-primary: #38bdf8;
   --accent-primary-bg: rgba(56, 189, 248, 0.12);
@@ -93,6 +93,24 @@ textarea {
   clip: rect(0, 0, 0, 0);
   white-space: nowrap;
   border: 0;
+}
+
+.skip-link {
+  position: absolute;
+  left: -9999px;
+  top: 8px;
+  z-index: 100;
+  background: var(--bg-panel);
+  color: var(--text-primary);
+  border: 2px solid var(--accent-primary);
+  border-radius: var(--radius-sm);
+  padding: 8px 14px;
+  font-weight: 600;
+  text-decoration: none;
+}
+
+.skip-link:focus {
+  left: 12px;
 }
 
 .mono {

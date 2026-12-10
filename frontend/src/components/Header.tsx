@@ -23,6 +23,9 @@ interface HeaderProps {
   healthError: string | null;
 }
 
+/**
+ * Sticky institutional header with backend health, drift guard status, auth, and 3-section navigation.
+ */
 export function Header({
   activeSection,
   onSelectSection,
@@ -93,11 +96,14 @@ export function Header({
         </div>
       </div>
 
-      <nav className="nav-bar" aria-label="Primary Sections">
+      <nav className="nav-bar" aria-label="Primary Sections" role="tablist">
         <button
+          id="tab-scanner"
           type="button"
+          role="tab"
           className="nav-tab"
           aria-selected={activeSection === "SCANNER"}
+          aria-controls="panel-scanner"
           onClick={() => onSelectSection("SCANNER")}
         >
           <Radar size={15} aria-hidden="true" />
@@ -105,9 +111,12 @@ export function Header({
         </button>
 
         <button
+          id="tab-signals"
           type="button"
+          role="tab"
           className="nav-tab"
           aria-selected={activeSection === "SIGNALS"}
+          aria-controls="panel-signals"
           onClick={() => onSelectSection("SIGNALS")}
         >
           <BarChart3 size={15} aria-hidden="true" />
@@ -115,9 +124,12 @@ export function Header({
         </button>
 
         <button
+          id="tab-evidence"
           type="button"
+          role="tab"
           className="nav-tab"
           aria-selected={activeSection === "EVIDENCE"}
+          aria-controls="panel-evidence"
           onClick={() => onSelectSection("EVIDENCE")}
         >
           <FileSearch size={15} aria-hidden="true" />

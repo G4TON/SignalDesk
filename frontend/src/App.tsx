@@ -88,6 +88,10 @@ export function App() {
 
   return (
     <div className="app-shell">
+      <a href="#main-content" className="skip-link">
+        Skip to main content
+      </a>
+
       <Header
         activeSection={activeSection}
         onSelectSection={setActiveSection}
@@ -99,7 +103,7 @@ export function App() {
         healthError={bootstrapError}
       />
 
-      <main className="main-content">
+      <main id="main-content" className="main-content" tabIndex={-1}>
         {bootstrapError ? (
           <ErrorBanner
             title="Backend Connection Unavailable"
@@ -109,37 +113,43 @@ export function App() {
         ) : null}
 
         {activeSection === "SCANNER" ? (
-          <SectionScanner
-            instruments={instruments}
-            onInspectSignals={handleInspectSignals}
-            onInspectEvidence={handleInspectEvidence}
-          />
+          <div id="panel-scanner" role="tabpanel" aria-labelledby="tab-scanner">
+            <SectionScanner
+              instruments={instruments}
+              onInspectSignals={handleInspectSignals}
+              onInspectEvidence={handleInspectEvidence}
+            />
+          </div>
         ) : null}
 
         {activeSection === "SIGNALS" ? (
-          <SectionSignals
-            instruments={instruments}
-            selectedInstrumentId={selectedInstrumentId}
-            onSelectInstrument={setSelectedInstrumentId}
-            onInspectEvidence={handleInspectEvidence}
-            user={user}
-            onOpenAuth={() => setShowAuthModal(true)}
-            reliability={reliability}
-          />
+          <div id="panel-signals" role="tabpanel" aria-labelledby="tab-signals">
+            <SectionSignals
+              instruments={instruments}
+              selectedInstrumentId={selectedInstrumentId}
+              onSelectInstrument={setSelectedInstrumentId}
+              onInspectEvidence={handleInspectEvidence}
+              user={user}
+              onOpenAuth={() => setShowAuthModal(true)}
+              reliability={reliability}
+            />
+          </div>
         ) : null}
 
         {activeSection === "EVIDENCE" ? (
-          <SectionEvidence
-            instruments={instruments}
-            selectedInstrumentId={selectedInstrumentId}
-            onSelectInstrument={setSelectedInstrumentId}
-            user={user}
-            onOpenAuth={() => setShowAuthModal(true)}
-            reliability={reliability}
-            onRefreshReliability={() => {
-              void api.getReliability().then(setReliability).catch(() => {});
-            }}
-          />
+          <div id="panel-evidence" role="tabpanel" aria-labelledby="tab-evidence">
+            <SectionEvidence
+              instruments={instruments}
+              selectedInstrumentId={selectedInstrumentId}
+              onSelectInstrument={setSelectedInstrumentId}
+              user={user}
+              onOpenAuth={() => setShowAuthModal(true)}
+              reliability={reliability}
+              onRefreshReliability={() => {
+                void api.getReliability().then(setReliability).catch(() => {});
+              }}
+            />
+          </div>
         ) : null}
       </main>
 

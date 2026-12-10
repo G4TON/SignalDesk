@@ -1,4 +1,4 @@
-import { useState, type FormEvent } from "react";
+import { useEffect, useState, type FormEvent } from "react";
 import { X } from "lucide-react";
 import { ApiError, setStoredToken } from "../api/client";
 import { api } from "../api/endpoints";
@@ -10,6 +10,9 @@ interface AuthModalProps {
   onAuthenticated: (user: UserPublic) => void;
 }
 
+/**
+ * Accessible sign-in and account registration modal backed by JWT authentication.
+ */
 export function AuthModal({ onClose, onAuthenticated }: AuthModalProps) {
   const [mode, setMode] = useState<"login" | "register">("login");
   const [email, setEmail] = useState("");
@@ -17,6 +20,14 @@ export function AuthModal({ onClose, onAuthenticated }: AuthModalProps) {
   const [fullName, setFullName] = useState("");
   const [submitting, setSubmitting] = useState(false);
   const [error, setError] = useState<string | null>(null);
+
+  useEffect(() => {
+    const onKeyDown = (e: KeyboardEvent) => {
+      if (e.key === "Escape") onClose();
+    };
+    window.addEventListener("keydown", onKeyDown);
+    return () => window.removeEventListener("keydown", onKeyDown);
+  }, [onClose]);
 
   async function handleSubmit(e: FormEvent) {
     e.preventDefault();
@@ -68,8 +79,8 @@ export function AuthModal({ onClose, onAuthenticated }: AuthModalProps) {
         </div>
 
         <p className="small muted" style={{ margin: 0 }}>
-          Sign in to submit claims, run isolated hypothetical scenarios, complete two-stage
-          confirmations, and practice simulated paper trading.
+          Sign in to submit claims, run isolated what-if scenarios, complete two-stage
+          confirmations, and practice paper trading.
         </p>
 
         <div className="row-wrap">
@@ -105,6 +116,7 @@ export function AuthModal({ onClose, onAuthenticated }: AuthModalProps) {
                 id="auth-full-name"
                 className="input"
                 type="text"
+                autoComplete="name"
                 required
                 minLength={1}
                 maxLength={120}
@@ -121,6 +133,8 @@ export function AuthModal({ onClose, onAuthenticated }: AuthModalProps) {
               id="auth-email"
               className="input"
               type="email"
+              autoComplete="email"
+              autoFocus
               required
               minLength={5}
               maxLength={254}
@@ -136,6 +150,7 @@ export function AuthModal({ onClose, onAuthenticated }: AuthModalProps) {
               id="auth-password"
               className="input"
               type="password"
+              autoComplete={mode === "login" ? "current-password" : "new-password"}
               required
               minLength={8}
               maxLength={128}

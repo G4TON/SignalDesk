@@ -1,11 +1,5 @@
-import { useCallback, useEffect, useMemo, useState, type FormEvent } from "react";
-import {
-  AlertTriangle,
-  ArrowRight,
-  RefreshCw,
-  ShieldAlert,
-  Wallet,
-} from "lucide-react";
+import { useCallback, useEffect, useMemo, useState } from "react";
+import { AlertTriangle, ArrowRight, RefreshCw, ShieldAlert } from "lucide-react";
 import { ApiError } from "../api/client";
 import { api } from "../api/endpoints";
 import type {
@@ -19,7 +13,6 @@ import type {
   RunScope,
   SignalOut,
   SignalState,
-  TradeSide,
   UserPublic,
 } from "../types/api";
 import {
@@ -35,6 +28,8 @@ import { sanitizeDisplayText } from "../utils/security";
 import { EmptyStatePanel, ErrorBanner, LoadingPanel } from "./EmptyErrorState";
 import { PriceForecastChart } from "./PriceForecastChart";
 import { RunScopeBadge, SignalStateBadge } from "./StatusBadges";
+import { PaperTradingPanel } from "./signals/PaperTradingPanel";
+import { SignalRulesAccordion } from "./signals/SignalRulesAccordion";
 
 interface SectionSignalsProps {
   instruments: InstrumentOut[];
@@ -45,31 +40,6 @@ interface SectionSignalsProps {
   onOpenAuth: () => void;
   reliability: ModelReliabilityResponse | null;
 }
-
-const ALLOWED_TRANSITIONS: Record<SignalState, SignalState[]> = {
-  NO_SIGNAL: ["WATCH", "BUY_CONDITION_MET", "WAIT"],
-  WATCH: ["BUY_CONDITION_MET", "WAIT", "RECHECK_REQUIRED", "EXPIRED", "NO_SIGNAL"],
-  BUY_CONDITION_MET: [
-    "HOLD",
-    "WAIT",
-    "RECHECK_REQUIRED",
-    "EXPIRED",
-    "EXIT_CONDITION_MET",
-  ],
-  HOLD: ["EXIT_CONDITION_MET", "RECHECK_REQUIRED", "EXPIRED", "CLOSED"],
-  EXIT_CONDITION_MET: ["CLOSED", "RECHECK_REQUIRED", "EXPIRED"],
-  WAIT: ["WATCH", "BUY_CONDITION_MET", "RECHECK_REQUIRED", "EXPIRED", "NO_SIGNAL"],
-  RECHECK_REQUIRED: [
-    "WATCH",
-    "BUY_CONDITION_MET",
-    "HOLD",
-    "WAIT",
-    "EXPIRED",
-    "NO_SIGNAL",
-  ],
-  EXPIRED: ["RECHECK_REQUIRED", "CLOSED"],
-  CLOSED: [],
-};
 
 const PLAIN_STATE_HINT: Record<SignalState, string> = {
   BUY_CONDITION_MET: "Entry conditions met — review before simulating a paper buy.",
@@ -83,6 +53,10 @@ const PLAIN_STATE_HINT: Record<SignalState, string> = {
   NO_SIGNAL: "No actionable setup right now.",
 };
 
+/**
+ * Section B — Backend-driven BUY/SELL signals, INR price projections,
+ * position sizing, and manual paper trading.
+ */
 export function SectionSignals({
   instruments,
   selectedInstrumentId,
@@ -110,23 +84,9 @@ export function SectionSignals({
   const [rerunning, setRerunning] = useState(false);
   const [rerunError, setRerunError] = useState<string | null>(null);
 
-  const [targetState, setTargetState] = useState<SignalState>("WATCH");
-  const [transitionReason, setTransitionReason] = useState("");
-  const [transitioning, setTransitioning] = useState(false);
-  const [transitionError, setTransitionError] = useState<string | null>(null);
-
   const [portfolios, setPortfolios] = useState<PaperPortfolioOut[]>([]);
   const [selectedPortfolioId, setSelectedPortfolioId] = useState<string>("");
   const [trades, setTrades] = useState<PaperTradeOut[]>([]);
-  const [tradeSide, setTradeSide] = useState<TradeSide>("BUY");
-  const [tradeQty, setTradeQty] = useState<string>("10");
-  const [orderType, setOrderType] = useState<"MARKET" | "LIMIT">("MARKET");
-  const [limitPrice, setLimitPrice] = useState<string>("");
-  const [submittingTrade, setSubmittingTrade] = useState(false);
-  const [tradeMessage, setTradeMessage] = useState<{
-    kind: "info" | "error";
-    text: string;
-  } | null>(null);
 
   const fetchSignals = useCallback(async () => {
     setLoadingSignals(true);
@@ -168,17 +128,13 @@ export function SectionSignals({
     return instruments.find((i) => i.instrument_id === id) ?? null;
   }, [instruments, selectedSignal, selectedInstrumentId]);
 
+  // Fetch forecast and latest snapshot only when selected signal changes
   useEffect(() => {
     if (!selectedSignal) {
       setForecast(null);
       setMarketData(null);
       return;
     }
-    const nextTargets = ALLOWED_TRANSITIONS[selectedSignal.state];
-    if (nextTargets[0]) {
-      setTargetState(nextTargets[0]);
-    }
-    setTradeQty(String(Math.max(1, selectedSignal.estimated_quantity)));
 
     let cancelled = false;
     setDetailLoading(true);
@@ -208,8 +164,9 @@ export function SectionSignals({
     return () => {
       cancelled = true;
     };
-  }, [selectedSignal]);
+  }, [selectedSignal?.signal_id, selectedSignal?.forecast_id, selectedSignal?.instrument_id]);
 
+  // Fetch user portfolios once on auth change (decoupled from signal row clicks)
   const loadPortfolios = useCallback(async () => {
     if (!user) {
       setPortfolios([]);
@@ -220,27 +177,23 @@ export function SectionSignals({
     try {
       const list = await api.listPortfolios();
       setPortfolios(list);
-      const preferred =
-        list.find(
-          (p) =>
-            selectedSignal &&
-            p.run_scope === selectedSignal.run_scope &&
-            (selectedSignal.run_scope === "BASELINE" ||
-              p.scenario_id === selectedSignal.scenario_id),
-        ) ?? list[0];
-      if (preferred) {
-        setSelectedPortfolioId(preferred.portfolio_id);
-        const t = await api.listPortfolioTrades(preferred.portfolio_id);
+      const targetPid =
+        selectedPortfolioId && list.some((p) => p.portfolio_id === selectedPortfolioId)
+          ? selectedPortfolioId
+          : list[0]?.portfolio_id ?? "";
+      setSelectedPortfolioId(targetPid);
+      if (targetPid) {
+        const t = await api.listPortfolioTrades(targetPid);
         setTrades(t);
       }
     } catch {
       // Keep UI usable
     }
-  }, [user, selectedSignal]);
+  }, [user, selectedPortfolioId]);
 
   useEffect(() => {
     void loadPortfolios();
-  }, [loadPortfolios]);
+  }, [user]);
 
   async function handleSelectPortfolio(pid: string) {
     setSelectedPortfolioId(pid);
@@ -267,65 +220,6 @@ export function SectionSignals({
       setRerunError(err instanceof ApiError ? err.message : "Failed to rerun analysis.");
     } finally {
       setRerunning(false);
-    }
-  }
-
-  async function handleSignalTransition(e: FormEvent) {
-    e.preventDefault();
-    if (!selectedSignal) return;
-    setTransitioning(true);
-    setTransitionError(null);
-    try {
-      const updated = await api.transitionSignal(selectedSignal.signal_id, {
-        target_state: targetState,
-        reason: transitionReason.trim(),
-      });
-      setSignals((prev) =>
-        prev.map((s) => (s.signal_id === updated.signal_id ? updated : s)),
-      );
-      setTransitionReason("");
-    } catch (err) {
-      setTransitionError(
-        err instanceof ApiError ? err.message : "Signal state transition rejected.",
-      );
-    } finally {
-      setTransitioning(false);
-    }
-  }
-
-  async function handleSubmitPaperTrade(e: FormEvent) {
-    e.preventDefault();
-    if (!selectedPortfolioId || !selectedSignal) return;
-    setSubmittingTrade(true);
-    setTradeMessage(null);
-    try {
-      const qty = Number.parseInt(tradeQty, 10);
-      const parsedLimit =
-        orderType === "LIMIT" && limitPrice.trim() ? Number.parseFloat(limitPrice) : null;
-      const trade = await api.submitPaperTrade({
-        portfolio_id: selectedPortfolioId,
-        instrument_id: selectedSignal.instrument_id,
-        side: tradeSide,
-        quantity: qty,
-        order_type: orderType,
-        limit_price: parsedLimit,
-        signal_id: selectedSignal.signal_id,
-      });
-      setTradeMessage({
-        kind: trade.execution_status === "REJECTED" ? "error" : "info",
-        text:
-          trade.execution_status === "REJECTED"
-            ? `Rejected: ${trade.rejection_reason ?? "Risk limit exceeded."}`
-            : `${trade.execution_status}: ${trade.side} ${trade.executed_quantity}/${trade.requested_quantity} ${trade.ticker} @ ${formatInr(trade.execution_price)} (Fees: ${formatInr(trade.estimated_fees_and_taxes)})`,
-      });
-      await loadPortfolios();
-    } catch (err) {
-      setTradeMessage({
-        kind: "error",
-        text: err instanceof ApiError ? err.message : "Paper trade failed.",
-      });
-    } finally {
-      setSubmittingTrade(false);
     }
   }
 
@@ -356,7 +250,6 @@ export function SectionSignals({
         </div>
       ) : null}
 
-      {/* Compact Filter & Analyze Bar */}
       <div className="panel stack-sm">
         <div className="split-row">
           <div>
@@ -463,7 +356,6 @@ export function SectionSignals({
         />
       ) : (
         <div className="stack-md">
-          {/* Clean Signal Pills / Compact Table */}
           <div className="panel stack-sm">
             <div className="table-wrap">
               <table>
@@ -558,7 +450,6 @@ export function SectionSignals({
                 <ErrorBanner title="Market Data / Forecast Error" message={detailError} />
               ) : null}
 
-              {/* At-a-Glance Summary Card */}
               <div className="panel stack-md">
                 <div className="split-row">
                   <div>
@@ -607,7 +498,6 @@ export function SectionSignals({
                   </div>
                 ) : null}
 
-                {/* Key Visual KPI Strip */}
                 <div className="hero-strip">
                   <div className="kpi-card">
                     <div className="kpi-label">Latest Price</div>
@@ -667,14 +557,12 @@ export function SectionSignals({
                 </div>
               </div>
 
-              {/* Visual Forecast Chart First */}
               {detailLoading ? (
                 <LoadingPanel label="Loading forecast chart..." />
               ) : (
                 <PriceForecastChart forecast={forecast} marketData={marketData} />
               )}
 
-              {/* Compact 2-Column Action Area: Forecast Numbers & Paper Trading */}
               <div className="grid-2">
                 <div className="panel stack-md">
                   <h4 className="card-title">Forecast &amp; Position Breakdown</h4>
@@ -707,311 +595,32 @@ export function SectionSignals({
                     <div className="metric-tile">
                       <div className="metric-label">Virtual Capital</div>
                       <div className="metric-value small mono">
-                        {activePortfolio
-                          ? formatInr(activePortfolio.initial_capital)
-                          : "Sign in"}
+                        {activePortfolio ? formatInr(activePortfolio.initial_capital) : "Sign in"}
                       </div>
                     </div>
                   </div>
 
-                  <details className="accordion">
-                    <summary>
-                      <span>Signal Rules, Invalidation &amp; State Transition</span>
-                      <span className="small muted">Expand</span>
-                    </summary>
-                    <div className="accordion-body stack-md small">
-                      <div>
-                        <strong>Entry Rule:</strong>{" "}
-                        <span className="muted">
-                          {sanitizeDisplayText(selectedSignal.entry_conditions)}
-                        </span>
-                      </div>
-                      <div>
-                        <strong>Exit / Invalidation:</strong>{" "}
-                        <span className="muted">
-                          {sanitizeDisplayText(selectedSignal.thesis_invalidation)}
-                        </span>
-                      </div>
-                      {forecast ? (
-                        <div>
-                          <strong>Summary:</strong>{" "}
-                          <span className="muted">
-                            {sanitizeDisplayText(forecast.simple_explanation)}
-                          </span>
-                        </div>
-                      ) : null}
-
-                      {transitionError ? (
-                        <ErrorBanner title="Transition Rejected" message={transitionError} />
-                      ) : null}
-
-                      {ALLOWED_TRANSITIONS[selectedSignal.state].length > 0 ? (
-                        <form className="stack-sm" onSubmit={handleSignalTransition}>
-                          <div className="grid-2">
-                            <div className="field">
-                              <label htmlFor="sig-target-state">Target State</label>
-                              <select
-                                id="sig-target-state"
-                                className="select"
-                                value={targetState}
-                                onChange={(e) => setTargetState(e.target.value as SignalState)}
-                              >
-                                {ALLOWED_TRANSITIONS[selectedSignal.state].map((st) => (
-                                  <option key={st} value={st}>
-                                    {st}
-                                  </option>
-                                ))}
-                              </select>
-                            </div>
-                            <div className="field">
-                              <label htmlFor="sig-transition-reason">Transition Reason</label>
-                              <input
-                                id="sig-transition-reason"
-                                className="input"
-                                type="text"
-                                required
-                                minLength={3}
-                                maxLength={500}
-                                value={transitionReason}
-                                onChange={(e) => setTransitionReason(e.target.value)}
-                                placeholder="Reason for state change"
-                              />
-                            </div>
-                          </div>
-                          <div>
-                            <button
-                              type="submit"
-                              className="btn btn-sm"
-                              disabled={transitioning || transitionReason.trim().length < 3}
-                            >
-                              {transitioning ? "Updating..." : "Apply State Transition"}
-                            </button>
-                          </div>
-                        </form>
-                      ) : (
-                        <div className="muted">Signal is in terminal state ({selectedSignal.state}).</div>
-                      )}
-                    </div>
-                  </details>
+                  <SignalRulesAccordion
+                    signal={selectedSignal}
+                    forecast={forecast}
+                    onTransitioned={(updated) => {
+                      setSignals((prev) =>
+                        prev.map((s) => (s.signal_id === updated.signal_id ? updated : s)),
+                      );
+                    }}
+                  />
                 </div>
 
-                {/* Paper Trading */}
-                <div className="panel stack-md">
-                  <div className="split-row">
-                    <div className="row-wrap">
-                      <Wallet size={16} aria-hidden="true" />
-                      <h4 className="card-title">Paper Trading Simulator</h4>
-                    </div>
-                    <span className="badge badge-neutral">Virtual INR Only</span>
-                  </div>
-
-                  {!user ? (
-                    <div className="stack-sm">
-                      <p className="small muted" style={{ margin: 0 }}>
-                        Sign in to simulate virtual trades with realistic Indian delivery fees,
-                        slippage, and liquidity caps.
-                      </p>
-                      <div>
-                        <button type="button" className="btn btn-primary btn-sm" onClick={onOpenAuth}>
-                          Sign In for Paper Trading
-                        </button>
-                      </div>
-                    </div>
-                  ) : activePortfolio ? (
-                    <div className="stack-md">
-                      <div className="metrics-grid">
-                        <div className="metric-tile">
-                          <div className="metric-label">Cash</div>
-                          <div className="metric-value mono">
-                            {formatInr(activePortfolio.available_cash)}
-                          </div>
-                        </div>
-                        <div className="metric-tile">
-                          <div className="metric-label">Equity</div>
-                          <div className="metric-value mono">
-                            {formatInr(activePortfolio.total_equity)}
-                          </div>
-                        </div>
-                        <div className="metric-tile">
-                          <div className="metric-label">Drawdown</div>
-                          <div className="metric-value mono">
-                            {formatPct(activePortfolio.drawdown_pct, 2)}
-                          </div>
-                        </div>
-                      </div>
-
-                      {portfolios.length > 1 ? (
-                        <div className="field">
-                          <label htmlFor="paper-portfolio-select">Portfolio</label>
-                          <select
-                            id="paper-portfolio-select"
-                            className="select"
-                            value={activePortfolio.portfolio_id}
-                            onChange={(e) => void handleSelectPortfolio(e.target.value)}
-                          >
-                            {portfolios.map((p) => (
-                              <option key={p.portfolio_id} value={p.portfolio_id}>
-                                {p.run_scope} · {formatInr(p.total_equity)}
-                              </option>
-                            ))}
-                          </select>
-                        </div>
-                      ) : null}
-
-                      {tradeMessage ? (
-                        <div
-                          className={`banner small ${tradeMessage.kind === "error" ? "banner-danger" : "banner-info"}`}
-                          role="status"
-                        >
-                          {tradeMessage.text}
-                        </div>
-                      ) : null}
-
-                      <form className="inline-form" onSubmit={handleSubmitPaperTrade}>
-                        <div className="field" style={{ minWidth: 85 }}>
-                          <label htmlFor="trade-side">Side</label>
-                          <select
-                            id="trade-side"
-                            className="select"
-                            value={tradeSide}
-                            onChange={(e) => setTradeSide(e.target.value as TradeSide)}
-                          >
-                            <option value="BUY">BUY</option>
-                            <option value="SELL">SELL</option>
-                          </select>
-                        </div>
-                        <div className="field" style={{ minWidth: 90 }}>
-                          <label htmlFor="trade-qty">Qty</label>
-                          <input
-                            id="trade-qty"
-                            className="input mono"
-                            type="number"
-                            min={1}
-                            max={1000000}
-                            required
-                            value={tradeQty}
-                            onChange={(e) => setTradeQty(e.target.value)}
-                          />
-                        </div>
-                        <div className="field" style={{ minWidth: 105 }}>
-                          <label htmlFor="trade-order-type">Order</label>
-                          <select
-                            id="trade-order-type"
-                            className="select"
-                            value={orderType}
-                            onChange={(e) => setOrderType(e.target.value as "MARKET" | "LIMIT")}
-                          >
-                            <option value="MARKET">MARKET</option>
-                            <option value="LIMIT">LIMIT</option>
-                          </select>
-                        </div>
-                        {orderType === "LIMIT" ? (
-                          <div className="field" style={{ minWidth: 110 }}>
-                            <label htmlFor="trade-limit">Limit (₹)</label>
-                            <input
-                              id="trade-limit"
-                              className="input mono"
-                              type="number"
-                              step="0.05"
-                              min="0.05"
-                              required
-                              value={limitPrice}
-                              onChange={(e) => setLimitPrice(e.target.value)}
-                            />
-                          </div>
-                        ) : null}
-                        <button
-                          type="submit"
-                          className="btn btn-primary"
-                          disabled={submittingTrade}
-                        >
-                          {submittingTrade ? "Sending..." : `Simulate ${tradeSide}`}
-                        </button>
-                      </form>
-
-                      {(activePortfolio.positions.length > 0 || trades.length > 0) ? (
-                        <details className="accordion">
-                          <summary>
-                            <span>
-                              Positions ({activePortfolio.positions.length}) &amp; Trade History (
-                              {trades.length})
-                            </span>
-                            <span className="small muted">Expand</span>
-                          </summary>
-                          <div className="accordion-body stack-md">
-                            {activePortfolio.positions.length > 0 ? (
-                              <div className="table-wrap">
-                                <table>
-                                  <thead>
-                                    <tr>
-                                      <th>Stock</th>
-                                      <th>Qty</th>
-                                      <th>Avg</th>
-                                      <th>Value</th>
-                                      <th>P&amp;L</th>
-                                    </tr>
-                                  </thead>
-                                  <tbody className="mono small">
-                                    {activePortfolio.positions.map((pos) => (
-                                      <tr key={pos.instrument_id}>
-                                        <td>{pos.ticker}</td>
-                                        <td>{pos.quantity}</td>
-                                        <td>{formatInr(pos.average_price)}</td>
-                                        <td>{formatInr(pos.market_value)}</td>
-                                        <td
-                                          className={
-                                            pos.unrealized_pnl >= 0
-                                              ? "text-positive"
-                                              : "text-negative"
-                                          }
-                                        >
-                                          {formatInr(pos.unrealized_pnl)}
-                                        </td>
-                                      </tr>
-                                    ))}
-                                  </tbody>
-                                </table>
-                              </div>
-                            ) : null}
-
-                            {trades.length > 0 ? (
-                              <div className="table-wrap">
-                                <table>
-                                  <thead>
-                                    <tr>
-                                      <th>Stock</th>
-                                      <th>Side</th>
-                                      <th>Status</th>
-                                      <th>Qty</th>
-                                      <th>Price</th>
-                                      <th>Fees</th>
-                                    </tr>
-                                  </thead>
-                                  <tbody className="mono small">
-                                    {trades.slice(0, 8).map((t) => (
-                                      <tr key={t.trade_id}>
-                                        <td>{t.ticker}</td>
-                                        <td>{t.side}</td>
-                                        <td>{t.execution_status}</td>
-                                        <td>
-                                          {t.executed_quantity}/{t.requested_quantity}
-                                        </td>
-                                        <td>{formatInr(t.execution_price)}</td>
-                                        <td>{formatInr(t.estimated_fees_and_taxes)}</td>
-                                      </tr>
-                                    ))}
-                                  </tbody>
-                                </table>
-                              </div>
-                            ) : null}
-                          </div>
-                        </details>
-                      ) : null}
-                    </div>
-                  ) : (
-                    <LoadingPanel label="Loading portfolio..." />
-                  )}
-                </div>
+                <PaperTradingPanel
+                  user={user}
+                  selectedSignal={selectedSignal}
+                  portfolios={portfolios}
+                  selectedPortfolioId={selectedPortfolioId}
+                  trades={trades}
+                  onSelectPortfolio={(pid) => void handleSelectPortfolio(pid)}
+                  onTradeSubmitted={loadPortfolios}
+                  onOpenAuth={onOpenAuth}
+                />
               </div>
             </div>
           ) : null}
