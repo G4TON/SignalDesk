@@ -169,23 +169,47 @@ describe("Paper Trading & Evidence Sub-Tabs", () => {
     vi.spyOn(api, "getMarketData").mockResolvedValue(marketData);
     vi.spyOn(api, "listPortfolios").mockResolvedValue([portfolio]);
     vi.spyOn(api, "listPortfolioTrades").mockResolvedValue([]);
-    const tradeSpy = vi.spyOn(api, "submitPaperTrade").mockResolvedValue({
-      trade_id: "tr-1",
+    vi.spyOn(api, "listOrders").mockResolvedValue([]);
+    vi.spyOn(api, "getPortfolioAnalytics").mockResolvedValue({
       portfolio_id: "pf-1",
-      instrument_id: "NSE:TCS",
-      ticker: "TCS",
-      side: "BUY",
-      requested_quantity: 24,
-      executed_quantity: 0,
-      execution_status: "REJECTED",
-      reference_price: 4120.5,
-      execution_price: 4120.5,
-      estimated_fees_and_taxes: 0,
-      slippage_cost: 0,
-      spread_cost: 0,
-      rejection_reason: "Position-size limit exceeded.",
-      execution_assumptions: {},
-      executed_at: "2026-12-10T04:02:00Z",
+      initial_capital: 1_000_000,
+      realized_pnl_excl_fees: 0,
+      realized_pnl_incl_fees: 0,
+      unrealized_pnl_excl_fees: 0,
+      unrealized_pnl_incl_fees: 0,
+      total_fees_paid: 0,
+      closed_trades_count: 0,
+      win_rate: null,
+      avg_win_excl_fees: null,
+      avg_win_incl_fees: null,
+      avg_loss_excl_fees: null,
+      avg_loss_incl_fees: null,
+      max_drawdown_excl_fees: 0,
+      max_drawdown_incl_fees: 0,
+      equity_curve: [],
+    });
+    const tradeSpy = vi.spyOn(api, "submitPaperOrder").mockResolvedValue({
+      status: "REJECTED",
+      order: null,
+      message: "Position-size limit exceeded.",
+      trade: {
+        trade_id: "tr-1",
+        portfolio_id: "pf-1",
+        instrument_id: "NSE:TCS",
+        ticker: "TCS",
+        side: "BUY",
+        requested_quantity: 24,
+        executed_quantity: 0,
+        execution_status: "REJECTED",
+        reference_price: 4120.5,
+        execution_price: 4120.5,
+        estimated_fees_and_taxes: 0,
+        slippage_cost: 0,
+        spread_cost: 0,
+        rejection_reason: "Position-size limit exceeded.",
+        execution_assumptions: {},
+        executed_at: "2026-12-10T04:02:00Z",
+      },
     });
 
     render(

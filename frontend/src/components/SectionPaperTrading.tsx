@@ -233,11 +233,19 @@ export function SectionPaperTrading({
                 <div className="kpi-value mono text-positive">
                   {formatInr(activeSignal.profit_target)}
                 </div>
+                <div className="kpi-sub">
+                  {t.signals.targetMoveLabel}:{" "}
+                  {formatSignedPct(activeSignal.profit_target_move_pct)}
+                </div>
               </div>
               <div className="kpi-card">
                 <div className="kpi-label">{t.signals.riskStop}</div>
                 <div className="kpi-value mono text-negative">
                   {formatInr(activeSignal.risk_threshold)}
+                </div>
+                <div className="kpi-sub">
+                  {t.signals.riskRewardLabel}:{" "}
+                  {activeSignal.risk_reward_ratio?.toFixed(2) ?? "—"}x
                 </div>
               </div>
               <div className="kpi-card">

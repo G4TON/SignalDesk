@@ -43,6 +43,7 @@ def health(db: Session = Depends(get_db)) -> HealthResponse:
 
 @router.get("/reliability", response_model=ModelReliabilityResponse)
 def get_reliability(db: Session = Depends(get_db)) -> ModelReliabilityResponse:
+    settings = get_settings()
     rel = get_latest_reliability(db)
     return ModelReliabilityResponse(
         model_version=rel.model_version,
@@ -54,6 +55,9 @@ def get_reliability(db: Session = Depends(get_db)) -> ModelReliabilityResponse:
         benchmark_excess_return=rel.benchmark_excess_return,
         drift_score=rel.drift_score,
         is_calibrated=rel.is_calibrated,
+        is_warming_up=bool(getattr(rel, "is_warming_up", rel.evaluated_forecasts < settings.reliability_warming_min_samples)),
+        warming_min_samples=settings.reliability_warming_min_samples,
+        drift_window=settings.reliability_drift_window,
         signals_suspended=rel.signals_suspended,
         suspension_reason=rel.suspension_reason,
         evaluated_at=rel.evaluated_at,
@@ -106,6 +110,7 @@ def evaluate_outcome(
         realized_at=real_ts,
         actor_user_id=user.user_id,
     )
+    settings = get_settings()
     return ModelReliabilityResponse(
         model_version=rel.model_version,
         formula_version=rel.formula_version,
@@ -116,6 +121,9 @@ def evaluate_outcome(
         benchmark_excess_return=rel.benchmark_excess_return,
         drift_score=rel.drift_score,
         is_calibrated=rel.is_calibrated,
+        is_warming_up=bool(getattr(rel, "is_warming_up", rel.evaluated_forecasts < settings.reliability_warming_min_samples)),
+        warming_min_samples=settings.reliability_warming_min_samples,
+        drift_window=settings.reliability_drift_window,
         signals_suspended=rel.signals_suspended,
         suspension_reason=rel.suspension_reason,
         evaluated_at=rel.evaluated_at,

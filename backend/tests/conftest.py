@@ -22,6 +22,7 @@ def test_db_path(tmp_path: Path) -> Path:
 def db_session_factory(test_db_path: Path, monkeypatch: pytest.MonkeyPatch):
     monkeypatch.setenv("SIGNALDESK_ENV", "test")
     monkeypatch.setenv("SIGNALDESK_MARKET_DATA_MODE", "snapshot_only")
+    monkeypatch.setenv("SIGNALDESK_ENFORCE_MARKET_HOURS", "false")
     monkeypatch.setenv("SIGNALDESK_DATABASE_URL", f"sqlite:///{test_db_path}")
     monkeypatch.setenv("SIGNALDESK_RATE_LIMIT_PER_MINUTE", "1000")
     get_settings.cache_clear()

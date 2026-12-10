@@ -361,6 +361,12 @@ class ForecastRun(Base):
     forecast_horizon: Mapped[str] = mapped_column(String(16), nullable=False)
     benchmark: Mapped[str] = mapped_column(String(64), default="NIFTY 50", nullable=False)
     expected_return: Mapped[float] = mapped_column(Float, nullable=False)
+    gross_expected_return: Mapped[float | None] = mapped_column(Float, nullable=True)
+    net_expected_return: Mapped[float | None] = mapped_column(Float, nullable=True)
+    confidence_level: Mapped[float] = mapped_column(Float, default=0.80, nullable=False)
+    confidence_z_score: Mapped[float] = mapped_column(Float, default=1.28155, nullable=False)
+    is_low_confidence: Mapped[bool] = mapped_column(Boolean, default=False, nullable=False)
+    confidence_warnings: Mapped[list] = mapped_column(JSON, default=list, nullable=False)
     lower_estimate: Mapped[float] = mapped_column(Float, nullable=False)
     central_estimate: Mapped[float] = mapped_column(Float, nullable=False)
     upper_estimate: Mapped[float] = mapped_column(Float, nullable=False)
@@ -471,6 +477,19 @@ class SignalRecord(Base):
     estimated_gross_return: Mapped[float] = mapped_column(Float, nullable=False)
     estimated_net_return: Mapped[float] = mapped_column(Float, nullable=False)
     recheck_reason: Mapped[str | None] = mapped_column(Text, nullable=True)
+    forecast_horizon: Mapped[str] = mapped_column(String(16), default="30D", nullable=False)
+    return_definition: Mapped[str] = mapped_column(
+        String(24), default="TOTAL_RETURN", nullable=False
+    )
+    dedup_key: Mapped[str | None] = mapped_column(String(160), unique=True, nullable=True)
+    stop_loss_method: Mapped[str] = mapped_column(
+        String(32), default="VOLATILITY_STOP", nullable=False
+    )
+    risk_reward_ratio: Mapped[float | None] = mapped_column(Float, nullable=True)
+    blocker_reasons: Mapped[list] = mapped_column(JSON, default=list, nullable=False)
+    is_low_confidence: Mapped[bool] = mapped_column(Boolean, default=False, nullable=False)
+    verified_claim_count: Mapped[int] = mapped_column(Integer, default=0, nullable=False)
+    checked_forecast_count: Mapped[int] = mapped_column(Integer, default=0, nullable=False)
     updated_at: Mapped[datetime] = mapped_column(
         DateTime(timezone=True), default=utcnow, nullable=False
     )
@@ -558,6 +577,18 @@ class PaperPortfolio(Base):
     initial_capital: Mapped[float] = mapped_column(Float, default=1_000_000.0, nullable=False)
     available_cash: Mapped[float] = mapped_column(Float, default=1_000_000.0, nullable=False)
     peak_equity: Mapped[float] = mapped_column(Float, default=1_000_000.0, nullable=False)
+    name: Mapped[str] = mapped_column(String(100), default="Default Portfolio", nullable=False)
+    product_type: Mapped[str] = mapped_column(String(16), default="DELIVERY", nullable=False)
+    realized_pnl_gross: Mapped[float] = mapped_column(Float, default=0.0, nullable=False)
+    realized_pnl_net: Mapped[float] = mapped_column(Float, default=0.0, nullable=False)
+    total_fees_paid: Mapped[float] = mapped_column(Float, default=0.0, nullable=False)
+    daily_loss_anchor_equity: Mapped[float | None] = mapped_column(Float, nullable=True)
+    daily_loss_anchor_date: Mapped[str | None] = mapped_column(String(16), nullable=True)
+    max_position_pct: Mapped[float | None] = mapped_column(Float, nullable=True)
+    max_sector_exposure_pct: Mapped[float | None] = mapped_column(Float, nullable=True)
+    max_positions: Mapped[int | None] = mapped_column(Integer, nullable=True)
+    daily_loss_limit_pct: Mapped[float | None] = mapped_column(Float, nullable=True)
+    risk_per_trade_pct: Mapped[float | None] = mapped_column(Float, nullable=True)
     created_at: Mapped[datetime] = mapped_column(
         DateTime(timezone=True), default=utcnow, nullable=False
     )
@@ -586,6 +617,13 @@ class PaperPosition(Base):
     sector: Mapped[str] = mapped_column(String(80), nullable=False)
     quantity: Mapped[int] = mapped_column(Integer, default=0, nullable=False)
     average_price: Mapped[float] = mapped_column(Float, default=0.0, nullable=False)
+    cost_basis_with_fees: Mapped[float] = mapped_column(Float, default=0.0, nullable=False)
+    stop_loss_price: Mapped[float | None] = mapped_column(Float, nullable=True)
+    take_profit_price: Mapped[float | None] = mapped_column(Float, nullable=True)
+    product_type: Mapped[str] = mapped_column(String(16), default="DELIVERY", nullable=False)
+    signal_id: Mapped[str | None] = mapped_column(String(48), nullable=True)
+    forecast_id: Mapped[str | None] = mapped_column(String(48), nullable=True)
+    opened_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
     updated_at: Mapped[datetime] = mapped_column(
         DateTime(timezone=True), default=utcnow, nullable=False
     )
@@ -623,6 +661,14 @@ class PaperTrade(Base):
     rejection_reason: Mapped[str | None] = mapped_column(Text, nullable=True)
     execution_assumptions: Mapped[dict] = mapped_column(JSON, nullable=False)
     snapshot_id: Mapped[str] = mapped_column(String(48), nullable=False)
+    product_type: Mapped[str] = mapped_column(String(16), default="DELIVERY", nullable=False)
+    idempotency_key: Mapped[str | None] = mapped_column(String(128), nullable=True, index=True)
+    realized_pnl_gross: Mapped[float | None] = mapped_column(Float, nullable=True)
+    realized_pnl_net: Mapped[float | None] = mapped_column(Float, nullable=True)
+    notes: Mapped[str | None] = mapped_column(Text, nullable=True)
+    signal_snapshot: Mapped[dict | None] = mapped_column(JSON, nullable=True)
+    trigger_reason: Mapped[str | None] = mapped_column(String(64), nullable=True)
+    override_confirmed: Mapped[bool] = mapped_column(Boolean, default=False, nullable=False)
     executed_at: Mapped[datetime] = mapped_column(
         DateTime(timezone=True), default=utcnow, nullable=False
     )
@@ -634,9 +680,17 @@ class ForecastOutcome(Base):
     outcome_id: Mapped[str] = mapped_column(
         String(48), primary_key=True, default=lambda: new_id("out")
     )
-    forecast_id: Mapped[str] = mapped_column(
-        ForeignKey("forecast_runs.forecast_id", ondelete="CASCADE"), unique=True, nullable=False
+    forecast_id: Mapped[str | None] = mapped_column(
+        ForeignKey("forecast_runs.forecast_id", ondelete="CASCADE"), unique=True, nullable=True
     )
+    paper_trade_id: Mapped[str | None] = mapped_column(
+        String(48), unique=True, nullable=True
+    )
+    instrument_id: Mapped[str | None] = mapped_column(String(48), nullable=True)
+    ticker: Mapped[str | None] = mapped_column(String(32), nullable=True)
+    source_type: Mapped[str] = mapped_column(String(24), default="MANUAL", nullable=False)
+    starting_price: Mapped[float | None] = mapped_column(Float, nullable=True)
+    predicted_return: Mapped[float | None] = mapped_column(Float, nullable=True)
     realized_price: Mapped[float] = mapped_column(Float, nullable=False)
     realized_return: Mapped[float] = mapped_column(Float, nullable=False)
     benchmark_return: Mapped[float] = mapped_column(Float, nullable=False)
@@ -645,6 +699,61 @@ class ForecastOutcome(Base):
     abs_error: Mapped[float] = mapped_column(Float, nullable=False)
     realized_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), nullable=False)
     recorded_at: Mapped[datetime] = mapped_column(
+        DateTime(timezone=True), default=utcnow, nullable=False
+    )
+
+
+class PaperOrder(Base):
+    __tablename__ = "paper_orders"
+
+    order_id: Mapped[str] = mapped_column(
+        String(48), primary_key=True, default=lambda: new_id("ord")
+    )
+    portfolio_id: Mapped[str] = mapped_column(
+        ForeignKey("paper_portfolios.portfolio_id", ondelete="CASCADE"), nullable=False, index=True
+    )
+    instrument_id: Mapped[str] = mapped_column(
+        ForeignKey("instruments.instrument_id", ondelete="RESTRICT"), nullable=False
+    )
+    ticker: Mapped[str] = mapped_column(String(32), nullable=False)
+    side: Mapped[str] = mapped_column(String(8), nullable=False)
+    order_type: Mapped[str] = mapped_column(String(24), nullable=False)
+    product_type: Mapped[str] = mapped_column(String(16), default="DELIVERY", nullable=False)
+    quantity: Mapped[int] = mapped_column(Integer, nullable=False)
+    limit_price: Mapped[float | None] = mapped_column(Float, nullable=True)
+    trigger_price: Mapped[float | None] = mapped_column(Float, nullable=True)
+    stop_loss_price: Mapped[float | None] = mapped_column(Float, nullable=True)
+    take_profit_price: Mapped[float | None] = mapped_column(Float, nullable=True)
+    status: Mapped[str] = mapped_column(String(24), default="PENDING", nullable=False, index=True)
+    queued_reason: Mapped[str | None] = mapped_column(Text, nullable=True)
+    signal_id: Mapped[str | None] = mapped_column(String(48), nullable=True)
+    idempotency_key: Mapped[str | None] = mapped_column(String(128), nullable=True, index=True)
+    override_confirmed: Mapped[bool] = mapped_column(Boolean, default=False, nullable=False)
+    notes: Mapped[str | None] = mapped_column(Text, nullable=True)
+    executed_trade_id: Mapped[str | None] = mapped_column(String(48), nullable=True)
+    created_at: Mapped[datetime] = mapped_column(
+        DateTime(timezone=True), default=utcnow, nullable=False
+    )
+    updated_at: Mapped[datetime] = mapped_column(
+        DateTime(timezone=True), default=utcnow, nullable=False
+    )
+
+
+class CorporateAction(Base):
+    __tablename__ = "corporate_actions"
+
+    action_id: Mapped[str] = mapped_column(
+        String(48), primary_key=True, default=lambda: new_id("cor")
+    )
+    instrument_id: Mapped[str] = mapped_column(
+        ForeignKey("instruments.instrument_id", ondelete="RESTRICT"), nullable=False, index=True
+    )
+    ticker: Mapped[str] = mapped_column(String(32), nullable=False)
+    action_type: Mapped[str] = mapped_column(String(24), nullable=False)
+    ratio_or_amount: Mapped[float] = mapped_column(Float, nullable=False)
+    ex_date: Mapped[datetime] = mapped_column(DateTime(timezone=True), nullable=False)
+    notes: Mapped[str | None] = mapped_column(Text, nullable=True)
+    applied_at: Mapped[datetime] = mapped_column(
         DateTime(timezone=True), default=utcnow, nullable=False
     )
 
@@ -664,6 +773,7 @@ class ModelReliabilitySnapshot(Base):
     benchmark_excess_return: Mapped[float | None] = mapped_column(Float, nullable=True)
     drift_score: Mapped[float] = mapped_column(Float, nullable=False)
     is_calibrated: Mapped[bool] = mapped_column(Boolean, default=False, nullable=False)
+    is_warming_up: Mapped[bool] = mapped_column(Boolean, default=True, nullable=False)
     signals_suspended: Mapped[bool] = mapped_column(Boolean, default=False, nullable=False)
     suspension_reason: Mapped[str | None] = mapped_column(Text, nullable=True)
     evaluated_at: Mapped[datetime] = mapped_column(

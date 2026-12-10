@@ -103,15 +103,19 @@ def create_isolated_scenario(
     db.add(scenario)
     db.flush()
 
-    # Create strictly isolated SCENARIO paper portfolio
+    # Create strictly isolated SCENARIO paper portfolio using configured capital
+    from app.core.config import get_settings
+    start_cap = get_settings().default_starting_capital
     db.add(
         PaperPortfolio(
             user_id=user_id,
+            name=f"Scenario: {name[:60]}",
             run_scope=RunScope.SCENARIO.value,
             scenario_id=scenario.scenario_id,
-            initial_capital=1_000_000.0,
-            available_cash=1_000_000.0,
-            peak_equity=1_000_000.0,
+            initial_capital=start_cap,
+            available_cash=start_cap,
+            peak_equity=start_cap,
+            daily_loss_anchor_equity=start_cap,
         )
     )
 

@@ -7,6 +7,7 @@ from typing import Any
 from sqlalchemy import select
 from sqlalchemy.orm import Session
 
+from app.core.config import get_settings
 from app.db.models import AnalysisJob, Instrument, ScanRun
 from app.schemas.enums import JobStatus, ReturnDefinition, RunScope, ScanOutcomeStatus
 from app.services.agents import enrich_forecast_debate_with_llm, filter_claims_for_scope
@@ -106,7 +107,7 @@ def execute_baseline_scan(
             )
             continue
 
-        if snapshot.avg_daily_volume_20d < MIN_ADV_LIQUIDITY:
+        if snapshot.avg_daily_volume_20d < get_settings().scanner_min_adv_liquidity:
             reason = "INSUFFICIENT_LIQUIDITY"
             excluded_reasons[reason] += 1
             candidates.append(
@@ -169,7 +170,7 @@ def execute_baseline_scan(
             "exclusion_reason": None,
         }
         candidates.append(cand)
-        if shrunk_return >= MIN_QUALIFYING_NET_RETURN and forecast.probability_positive >= 0.52:
+        if shrunk_return >= get_settings().scanner_min_net_return and forecast.probability_positive >= 0.52:
             qualifying.append((cand, forecast, snapshot))
 
     excluded_count = sum(excluded_reasons.values())

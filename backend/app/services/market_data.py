@@ -3,38 +3,52 @@
 import hashlib
 import json
 import logging
+import math
 import time
 from dataclasses import dataclass
 from datetime import UTC, date, datetime, timedelta
+from datetime import time as dt_time
 from threading import Lock
 from typing import Any
-from zoneinfo import ZoneInfo
 
 import httpx
 from sqlalchemy import select
 from sqlalchemy.orm import Session
 
 from app.core.config import get_settings
+from app.core.time_utils import IST, ensure_utc_required, parse_hhmm
 from app.db.models import Instrument, MarketSnapshot
 from app.schemas.enums import MarketSessionStatus
 
 logger = logging.getLogger(__name__)
-IST = ZoneInfo("Asia/Kolkata")
 
-# Public NSE holidays (sample 2026 calendar; extensible via config/feed)
-NSE_HOLIDAYS: set[date] = {
-    date(2026, 1, 26),
-    date(2026, 3, 3),
-    date(2026, 3, 26),
-    date(2026, 3, 31),
-    date(2026, 4, 3),
-    date(2026, 4, 14),
-    date(2026, 5, 1),
-    date(2026, 8, 15),
-    date(2026, 10, 2),
-    date(2026, 11, 8),
-    date(2026, 12, 25),
-}
+def get_nse_holidays() -> set[date]:
+    """Parse NSE trading holidays cleanly from config."""
+    out: set[date] = set()
+    for token in get_settings().nse_holiday_set:
+        try:
+            out.add(date.fromisoformat(token))
+        except ValueError:
+            continue
+    return out
+
+
+def is_nse_trading_day(day: date) -> bool:
+    """Return True if day is a weekday and not in configured NSE holiday calendar."""
+    return day.weekday() < 5 and day not in get_nse_holidays()
+
+
+def next_nse_open_utc(from_utc: datetime | None = None) -> datetime:
+    """Compute next valid NSE market open timestamp in UTC from config schedule."""
+    cfg = get_settings()
+    open_t = parse_hhmm(cfg.nse_open_time_ist, dt_time(9, 15))
+    now_ist = (from_utc or datetime.now(UTC)).astimezone(IST)
+    candidate_date = now_ist.date()
+    if now_ist.time() >= open_t or not is_nse_trading_day(candidate_date):
+        candidate_date = candidate_date + timedelta(days=1)
+    while not is_nse_trading_day(candidate_date):
+        candidate_date = candidate_date + timedelta(days=1)
+    return datetime.combine(candidate_date, open_t, tzinfo=IST).astimezone(UTC)
 
 # Curated Indian equity universe with verified ISINs, sectors, and baseline snapshot fallback
 SEED_UNIVERSE: list[dict[str, Any]] = [
@@ -266,18 +280,22 @@ def determine_market_session_status(
     instrument_status: str = "ACTIVE",
     is_halted: bool = False,
 ) -> MarketSessionStatus:
-    """Determine NSE trading session status in IST, handling holidays and suspensions."""
+    """Determine NSE trading session status in IST using configured hours and holidays."""
     if instrument_status in {"SUSPENDED", "DELISTED"}:
         return MarketSessionStatus.SUSPENDED
     if is_halted:
         return MarketSessionStatus.HALTED
-    now_ist = (now_utc or datetime.now(UTC)).astimezone(IST)
-    if now_ist.date() in NSE_HOLIDAYS or now_ist.weekday() >= 5:
+    cfg = get_settings()
+    now_ist = ensure_utc_required(now_utc or datetime.now(UTC)).astimezone(IST)
+    if not is_nse_trading_day(now_ist.date()):
         return MarketSessionStatus.HOLIDAY
-    minutes = now_ist.hour * 60 + now_ist.minute
-    if 9 * 60 <= minutes < 9 * 60 + 15:
+    preopen_t = parse_hhmm(cfg.nse_preopen_time_ist, dt_time(9, 0))
+    open_t = parse_hhmm(cfg.nse_open_time_ist, dt_time(9, 15))
+    close_t = parse_hhmm(cfg.nse_close_time_ist, dt_time(15, 30))
+    cur_t = now_ist.time()
+    if preopen_t <= cur_t < open_t:
         return MarketSessionStatus.PRE_OPEN
-    if 9 * 60 + 15 <= minutes <= 15 * 60 + 30:
+    if open_t <= cur_t <= close_t:
         return MarketSessionStatus.OPEN
     return MarketSessionStatus.CLOSED
 
@@ -365,13 +383,21 @@ def _fetch_yfinance_quote(instrument: Instrument, timeout_seconds: float) -> Pro
             else volume
         )
 
-        returns = closes.pct_change().dropna()
-        vol_ann = float(returns.std() * (252**0.5)) if len(returns) >= 5 else 0.22
+        cfg = get_settings()
+        returns = closes.pct_change().dropna().tail(cfg.volatility_lookback_days)
+        vol_ann = (
+            float(returns.std() * math.sqrt(cfg.trading_days_per_year))
+            if len(returns) >= 5
+            else cfg.default_annualized_volatility
+        )
         vol_ann = max(0.08, min(1.50, vol_ann))
 
         last_ts = closes.index[-1].to_pydatetime()
         if last_ts.tzinfo is None:
-            last_ts = last_ts.replace(tzinfo=UTC)
+            # Exchange daily bar dates without tzinfo belong to IST calendar
+            last_ts = last_ts.replace(tzinfo=IST).astimezone(UTC)
+        else:
+            last_ts = last_ts.astimezone(UTC)
         now = datetime.now(UTC)
 
         _CIRCUIT_BREAKER.record_success("yfinance")
@@ -443,7 +469,7 @@ def _fetch_nse_public_quote(instrument: Instrument, timeout_seconds: float) -> P
                 source_version=f"nse-{now.strftime('%Y%m%d%H%M')}",
                 is_cached_fallback=False,
                 avg_daily_volume_20d=2_000_000,
-                volatility_annualized=0.22,
+                volatility_annualized=get_settings().default_annualized_volatility,
                 dividend_yield=0.01,
                 bid_ask_spread_bps=6.0,
                 corporate_action_id=None,
@@ -472,9 +498,9 @@ def _get_labelled_snapshot_fallback(db: Session, instrument: Instrument) -> Prov
             adjusted_price=latest.adjusted_price,
             adjustment_basis=latest.adjustment_basis,
             volume=latest.volume,
-            event_time=latest.event_time,
-            published_at=latest.published_at,
-            updated_at=latest.updated_at,
+            event_time=ensure_utc_required(latest.event_time),
+            published_at=ensure_utc_required(latest.published_at),
+            updated_at=ensure_utc_required(latest.updated_at),
             fetched_at=now,
             source_version=latest.source_version,
             is_cached_fallback=True,

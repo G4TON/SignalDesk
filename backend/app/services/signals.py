@@ -1,18 +1,21 @@
-"""BUY/SELL Signal Engine with strict state machine transitions and revalidation."""
+"""BUY/SELL Signal Engine with idempotent upsert, strict transitions, risk/reward & blocker checks."""
 
 from datetime import UTC, datetime, timedelta
 
-from sqlalchemy import select
+from sqlalchemy import func, select
 from sqlalchemy.orm import Session
 
+from app.core.config import get_settings
+from app.core.time_utils import ensure_utc_required
 from app.db.models import (
+    ForecastOutcome,
     ForecastRun,
     MarketSnapshot,
     ModelReliabilitySnapshot,
     SignalRecord,
     SignalTransition,
 )
-from app.schemas.enums import SignalState
+from app.schemas.enums import MarketSessionStatus, SignalState
 from app.services.audit import record_audit_event
 from app.services.forecast import HORIZON_DAYS
 
@@ -64,6 +67,25 @@ ALLOWED_SIGNAL_TRANSITIONS: dict[SignalState, set[SignalState]] = {
 }
 
 
+def get_allowed_transitions(state: SignalState) -> list[SignalState]:
+    """Return ordered canonical next states from the single source of truth."""
+    allowed = ALLOWED_SIGNAL_TRANSITIONS.get(state, set())
+    order = list(SignalState)
+    return [st for st in order if st in allowed]
+
+
+def build_signal_dedup_key(
+    *,
+    instrument_id: str,
+    run_scope: str,
+    forecast_horizon: str,
+    return_definition: str,
+    scenario_id: str | None = None,
+) -> str:
+    """Canonical idempotency/deduplication key across signal dimensions."""
+    return f"{instrument_id}|{run_scope}|{forecast_horizon}|{return_definition}|{scenario_id or 'BASELINE'}"
+
+
 def _are_signals_suspended(db: Session) -> tuple[bool, str | None]:
     latest = db.scalar(
         select(ModelReliabilitySnapshot)
@@ -81,72 +103,218 @@ def create_or_update_signal_from_forecast(
     forecast: ForecastRun,
     snapshot: MarketSnapshot,
     user_id: str | None = None,
-    virtual_capital: float = 1_000_000.0,
+    virtual_capital: float | None = None,
 ) -> SignalRecord:
-    """Derive a deterministic BUY/SELL/WATCH signal from a validated forecast run.
+    """Idempotently create or update a BUY/SELL/WATCH signal from a validated forecast run.
 
     Never creates a simulated position automatically when displaying a BUY signal.
     """
+    settings = get_settings()
     suspended, suspension_reason = _are_signals_suspended(db)
-    price = forecast.starting_price
+    price = float(forecast.starting_price)
     days = HORIZON_DAYS.get(forecast.forecast_horizon, 30)
     now = datetime.now(UTC)
-    expiry = now + timedelta(days=max(2, min(days, 14)))
-
-    gross_ret = forecast.expected_return + float(
-        forecast.transaction_cost_assumptions.get("total_round_trip_cost_pct", 0.003)
+    expiry_days = max(
+        settings.signal_min_expiry_days, min(days, settings.signal_max_expiry_days)
     )
-    net_ret = forecast.expected_return
+    expiry = now + timedelta(days=expiry_days)
 
-    entry_min = round(price * 0.985, 2)
-    entry_max = round(price * 1.010, 2)
-    profit_target = round(price * (1.0 + max(0.02, forecast.upper_estimate * 0.80)), 2)
-    risk_threshold = round(price * (1.0 + min(-0.02, forecast.downside_estimate)), 2)
+    cost_pct = float(
+        (forecast.transaction_cost_assumptions or {}).get("total_round_trip_cost_pct", 0.0)
+    )
+    gross_ret = (
+        float(forecast.gross_expected_return)
+        if forecast.gross_expected_return is not None
+        else round(forecast.expected_return + cost_pct, 5)
+    )
+    net_ret = (
+        float(forecast.net_expected_return)
+        if forecast.net_expected_return is not None
+        else float(forecast.expected_return)
+    )
 
-    # Max 10% single-position allocation for first-time retail investor safety
-    max_alloc = virtual_capital * 0.10
-    est_qty = max(1, int(max_alloc // price))
+    entry_min = round(price * (1.0 - settings.entry_band_lower_pct), 2)
+    entry_max = round(price * (1.0 + settings.entry_band_upper_pct), 2)
 
+    # Profit target derives from upper confidence bound, floored safely above transaction friction
+    target_move_pct = max(settings.min_stop_distance_pct, forecast.upper_estimate * 0.80)
+    profit_target = round(price * (1.0 + target_move_pct), 2)
+
+    # Stop-loss uses volatility-based distance from config instead of reusing downside scenario
+    stop_distance_pct = max(
+        settings.min_stop_distance_pct,
+        forecast.forecast_uncertainty * settings.stop_loss_volatility_multiplier,
+    )
+    risk_threshold = round(max(0.01, price * (1.0 - stop_distance_pct)), 2)
+    stop_loss_method = "VOLATILITY_STOP"
+
+    actual_target_move = (profit_target - price) / max(price, 1e-6)
+    actual_stop_dist = (price - risk_threshold) / max(price, 1e-6)
+    risk_reward_ratio = round(actual_target_move / max(actual_stop_dist, 1e-6), 2)
+
+    capital = virtual_capital if virtual_capital and virtual_capital > 0 else settings.default_starting_capital
+    # Position estimate respects both configured single-allocation cap and risk-per-trade stop budget
+    alloc_qty = int((capital * settings.signal_allocation_pct) // price)
+    risk_budget_inr = capital * settings.default_risk_per_trade_pct
+    risk_per_share = max(0.01, price - risk_threshold)
+    risk_qty = int(risk_budget_inr // risk_per_share)
+    est_qty = max(1, min(alloc_qty, risk_qty) if alloc_qty > 0 and risk_qty > 0 else max(alloc_qty, 1))
+
+    verified_claim_count = len(forecast.evidence_ids or [])
+    checked_forecast_count = int(db.scalar(select(func.count(ForecastOutcome.outcome_id))) or 0)
+    is_low_confidence = bool(forecast.is_low_confidence) or (
+        verified_claim_count < settings.min_verified_claims_for_high_conf
+        or checked_forecast_count < settings.min_checked_forecasts_for_high_conf
+        or forecast.probability_positive < settings.min_win_prob_for_high_conf
+    )
+
+    blocker_reasons: list[str] = []
+    if suspended:
+        blocker_reasons.append(suspension_reason or "Signals suspended by reliability drift guard.")
+    if snapshot.is_halted or snapshot.circuit_limit_hit:
+        blocker_reasons.append("Instrument trading halted or daily circuit limit hit.")
+    if snapshot.market_session_status != MarketSessionStatus.OPEN.value:
+        blocker_reasons.append(f"NSE market session is {snapshot.market_session_status}.")
+    if is_low_confidence:
+        if verified_claim_count < settings.min_verified_claims_for_high_conf:
+            blocker_reasons.append(
+                f"Low confidence: only {verified_claim_count} checked report(s) (< {settings.min_verified_claims_for_high_conf})."
+            )
+        if checked_forecast_count < settings.min_checked_forecasts_for_high_conf:
+            blocker_reasons.append(
+                f"Low confidence: only {checked_forecast_count} checked track-record forecast(s) (< {settings.min_checked_forecasts_for_high_conf})."
+            )
+        if forecast.probability_positive < settings.min_win_prob_for_high_conf:
+            blocker_reasons.append(
+                f"Low confidence: win probability {forecast.probability_positive:.0%} (< {settings.min_win_prob_for_high_conf:.0%})."
+            )
+    if risk_reward_ratio < settings.min_risk_reward_ratio:
+        blocker_reasons.append(
+            f"Risk/reward ratio {risk_reward_ratio:.2f}x is below minimum {settings.min_risk_reward_ratio:.2f}x."
+        )
+    if net_ret < settings.min_signal_net_return:
+        blocker_reasons.append(
+            f"Net expected return {net_ret:+.2%} is below +{settings.min_signal_net_return:.2%} entry threshold."
+        )
+    if forecast.probability_positive < settings.min_signal_win_probability:
+        blocker_reasons.append(
+            f"Win probability {forecast.probability_positive:.0%} is below {settings.min_signal_win_probability:.0%} BUY threshold."
+        )
+
+    recheck_reason: str | None = None
     if suspended or snapshot.is_halted or snapshot.circuit_limit_hit:
         state = SignalState.WAIT
         recheck_reason = suspension_reason or "Trading paused or daily price limit reached."
-    elif net_ret >= 0.015 and forecast.probability_positive >= 0.56:
-        state = SignalState.BUY_CONDITION_MET
-        recheck_reason = None
-    elif net_ret > 0.0 and forecast.probability_positive >= 0.50:
-        state = SignalState.WATCH
-        recheck_reason = None
-    elif net_ret < -0.02:
+    elif net_ret <= settings.exit_signal_net_return_threshold:
         state = SignalState.EXIT_CONDITION_MET
-        recheck_reason = None
+    elif (
+        net_ret >= settings.min_signal_net_return
+        and forecast.probability_positive >= settings.min_signal_win_probability
+        and risk_reward_ratio >= settings.min_risk_reward_ratio
+        and not is_low_confidence
+        and snapshot.market_session_status == MarketSessionStatus.OPEN.value
+    ):
+        state = SignalState.BUY_CONDITION_MET
+        blocker_reasons = []
+    elif (
+        net_ret > 0.0
+        and forecast.probability_positive >= settings.min_watch_win_probability
+    ):
+        state = SignalState.WATCH
     else:
         state = SignalState.NO_SIGNAL
-        recheck_reason = None
+
+    dedup_key = build_signal_dedup_key(
+        instrument_id=forecast.instrument_id,
+        run_scope=forecast.run_scope,
+        forecast_horizon=forecast.forecast_horizon,
+        return_definition=forecast.return_definition,
+        scenario_id=forecast.scenario_id,
+    )
+    existing = db.scalar(select(SignalRecord).where(SignalRecord.dedup_key == dedup_key))
+
+    entry_text = (
+        f"Practice buying between ₹{entry_min:,.2f}–₹{entry_max:,.2f} while the market is open and trading normally."
+    )
+    invalidation_text = (
+        f"Pause or exit if the price hits ₹{risk_threshold:,.2f} (volatility safety stop, "
+        f"R:R {risk_reward_ratio:.2f}x) or new verified news disproves the thesis."
+    )
+
+    if existing:
+        prev_state = existing.state
+        existing.forecast_id = forecast.forecast_id
+        existing.ticker = forecast.ticker
+        existing.user_id = user_id or existing.user_id
+        existing.state = state.value
+        existing.entry_conditions = entry_text
+        existing.eligible_entry_min = entry_min
+        existing.eligible_entry_max = entry_max
+        existing.profit_target = profit_target
+        existing.risk_threshold = risk_threshold
+        existing.stop_loss_method = stop_loss_method
+        existing.risk_reward_ratio = risk_reward_ratio
+        existing.thesis_invalidation = invalidation_text
+        existing.forecast_expiry = expiry
+        existing.estimated_quantity = est_qty
+        existing.estimated_gross_return = round(gross_ret, 5)
+        existing.estimated_net_return = round(net_ret, 5)
+        existing.blocker_reasons = blocker_reasons
+        existing.is_low_confidence = is_low_confidence
+        existing.verified_claim_count = verified_claim_count
+        existing.checked_forecast_count = checked_forecast_count
+        existing.recheck_reason = recheck_reason
+        existing.updated_at = now
+        db.flush()
+
+        if prev_state != state.value:
+            db.add(
+                SignalTransition(
+                    signal_id=existing.signal_id,
+                    from_state=prev_state,
+                    to_state=state.value,
+                    reason="Signal refreshed deterministically from latest forecast run.",
+                    actor_user_id=user_id,
+                )
+            )
+        record_audit_event(
+            db,
+            action="SIGNAL_UPSERTED",
+            resource_type="signal",
+            resource_id=existing.signal_id,
+            actor_user_id=user_id,
+            run_scope=forecast.run_scope,
+            payload_summary={"state": existing.state, "forecast_id": forecast.forecast_id, "dedup_key": dedup_key},
+        )
+        return existing
 
     signal = SignalRecord(
         instrument_id=forecast.instrument_id,
         ticker=forecast.ticker,
         forecast_id=forecast.forecast_id,
         run_scope=forecast.run_scope,
+        forecast_horizon=forecast.forecast_horizon,
+        return_definition=forecast.return_definition,
+        dedup_key=dedup_key,
         scenario_id=forecast.scenario_id,
         user_id=user_id,
         state=state.value,
-        entry_conditions=(
-            f"Only practice buying between ₹{entry_min:,.2f}–₹{entry_max:,.2f} while the market is open and trading normally."
-            ""
-        ),
+        entry_conditions=entry_text,
         eligible_entry_min=entry_min,
         eligible_entry_max=entry_max,
         profit_target=profit_target,
         risk_threshold=risk_threshold,
-        thesis_invalidation=(
-            f"Pause or exit if the price closes below ₹{risk_threshold:,.2f} (safety stop) or new verified news "
-            f"disproves the idea."
-        ),
+        stop_loss_method=stop_loss_method,
+        risk_reward_ratio=risk_reward_ratio,
+        thesis_invalidation=invalidation_text,
         forecast_expiry=expiry,
         estimated_quantity=est_qty,
         estimated_gross_return=round(gross_ret, 5),
         estimated_net_return=round(net_ret, 5),
+        blocker_reasons=blocker_reasons,
+        is_low_confidence=is_low_confidence,
+        verified_claim_count=verified_claim_count,
+        checked_forecast_count=checked_forecast_count,
         recheck_reason=recheck_reason,
         updated_at=now,
     )
@@ -160,8 +328,44 @@ def create_or_update_signal_from_forecast(
         resource_id=signal.signal_id,
         actor_user_id=user_id,
         run_scope=forecast.run_scope,
-        payload_summary={"state": signal.state, "forecast_id": forecast.forecast_id},
+        payload_summary={"state": signal.state, "forecast_id": forecast.forecast_id, "dedup_key": dedup_key},
     )
+    return signal
+
+
+def sync_signal_state_on_trade(
+    db: Session,
+    *,
+    signal_id: str | None,
+    executed_buy: bool,
+    position_fully_closed: bool,
+    actor_user_id: str | None,
+    reason: str,
+) -> SignalRecord | None:
+    """Keep linked SignalRecord state synchronized when paper trades open or close positions."""
+    if not signal_id:
+        return None
+    signal = db.get(SignalRecord, signal_id)
+    if not signal:
+        return None
+    current = SignalState(signal.state)
+    target: SignalState | None = None
+    if executed_buy and current == SignalState.BUY_CONDITION_MET:
+        target = SignalState.HOLD
+    elif position_fully_closed and current in {
+        SignalState.HOLD,
+        SignalState.EXIT_CONDITION_MET,
+        SignalState.EXPIRED,
+    }:
+        target = SignalState.CLOSED
+    if target is not None and target in ALLOWED_SIGNAL_TRANSITIONS.get(current, set()):
+        return transition_signal_state(
+            db,
+            signal=signal,
+            target_state=target,
+            reason=reason,
+            actor_user_id=actor_user_id,
+        )
     return signal
 
 
@@ -170,9 +374,7 @@ def revalidate_signal(
 ) -> SignalRecord:
     """Expire stale signals or flag RECHECK_REQUIRED on material price drift / model suspension."""
     now = datetime.now(UTC)
-    expiry = signal.forecast_expiry
-    if expiry.tzinfo is None:
-        expiry = expiry.replace(tzinfo=UTC)
+    expiry = ensure_utc_required(signal.forecast_expiry)
 
     current_state = SignalState(signal.state)
     if current_state in {SignalState.CLOSED, SignalState.EXPIRED}:
@@ -203,7 +405,7 @@ def revalidate_signal(
                 db,
                 signal=signal,
                 target_state=SignalState.EXIT_CONDITION_MET,
-                reason=f"Price ?{latest_price:.2f} reached profit target ?{signal.profit_target:.2f}.",
+                reason=f"Price ₹{latest_price:.2f} reached profit target ₹{signal.profit_target:.2f}.",
                 actor_user_id=None,
             )
         if latest_price <= signal.risk_threshold and current_state in {

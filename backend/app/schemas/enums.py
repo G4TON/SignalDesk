@@ -97,3 +97,33 @@ class TradeExecutionStatus(StrEnum):
 class ScenarioStatus(StrEnum):
     ACTIVE = "ACTIVE"
     INVALIDATED = "INVALIDATED"
+
+
+class ProductType(StrEnum):
+    DELIVERY = "DELIVERY"
+    INTRADAY = "INTRADAY"
+
+
+class OrderType(StrEnum):
+    MARKET = "MARKET"
+    LIMIT = "LIMIT"
+    STOP_LOSS = "STOP_LOSS"
+    TAKE_PROFIT = "TAKE_PROFIT"
+
+
+class OrderStatus(StrEnum):
+    PENDING = "PENDING"
+    FILLED = "FILLED"
+    CANCELLED = "CANCELLED"
+    REJECTED = "REJECTED"
+
+
+class CorporateActionType(StrEnum):
+    DIVIDEND = "DIVIDEND"
+    SPLIT = "SPLIT"
+    BONUS = "BONUS"
+
+
+class OutcomeSourceType(StrEnum):
+    MANUAL = "MANUAL"
+    PAPER_TRADE = "PAPER_TRADE"

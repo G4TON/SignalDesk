@@ -5,9 +5,12 @@ import type {
   ClaimSubmissionResponse,
   ClaimSubmitRequest,
   ClaimVerifyRequest,
+  ClosePositionRequest,
   ConfirmCompleteRequest,
   ConfirmCompleteResponse,
   ConfirmPrepareResponse,
+  CorporateActionOut,
+  CorporateActionRequest,
   EvidenceOverviewResponse,
   FactualStatus,
   FakeDisputeStatus,
@@ -18,10 +21,16 @@ import type {
   MarketDataRecordOut,
   MarketShockRequest,
   ModelReliabilityResponse,
+  OrderStatus,
   OutcomeEvaluationRequest,
+  PaperOrderOut,
+  PaperOrderSubmitResponse,
   PaperPortfolioOut,
   PaperTradeOut,
   PaperTradeRequest,
+  PortfolioAnalyticsOut,
+  PortfolioCreateRequest,
+  PortfolioResetRequest,
   RunScope,
   ScanCoverageOut,
   ScanResultOut,
@@ -38,7 +47,7 @@ import type {
   UserPublic,
   UserRegisterRequest,
 } from "../types/api";
-import { apiRequest } from "./client";
+import { apiRequest, getApiBaseUrl, getStoredToken } from "./client";
 
 const API_V1 = "/api/v1";
 
@@ -209,10 +218,90 @@ export const api = {
   // Paper Trading
   listPortfolios: (): Promise<PaperPortfolioOut[]> =>
     apiRequest(`${API_V1}/portfolios`),
-  submitPaperTrade: (payload: PaperTradeRequest): Promise<PaperTradeOut> =>
-    apiRequest(`${API_V1}/portfolios/trades`, { method: "POST", body: payload }),
+  createPortfolio: (payload: PortfolioCreateRequest): Promise<PaperPortfolioOut> =>
+    apiRequest(`${API_V1}/portfolios`, { method: "POST", body: payload }),
+  resetPortfolio: (
+    portfolioId: string,
+    payload?: PortfolioResetRequest,
+  ): Promise<PaperPortfolioOut> =>
+    apiRequest(`${API_V1}/portfolios/${encodeURIComponent(portfolioId)}/reset`, {
+      method: "POST",
+      body: payload ?? {},
+    }),
+  submitPaperTrade: (
+    payload: PaperTradeRequest,
+    idempotencyKey?: string,
+  ): Promise<PaperTradeOut> =>
+    apiRequest(`${API_V1}/portfolios/trades`, {
+      method: "POST",
+      body: payload,
+      headers: idempotencyKey ? { "Idempotency-Key": idempotencyKey } : undefined,
+    }),
+  submitPaperOrder: (
+    payload: PaperTradeRequest,
+    idempotencyKey?: string,
+  ): Promise<PaperOrderSubmitResponse> =>
+    apiRequest(`${API_V1}/portfolios/orders`, {
+      method: "POST",
+      body: payload,
+      headers: idempotencyKey ? { "Idempotency-Key": idempotencyKey } : undefined,
+    }),
+  listOrders: (portfolioId: string, status?: OrderStatus): Promise<PaperOrderOut[]> => {
+    const q = status ? `?status=${encodeURIComponent(status)}` : "";
+    return apiRequest(`${API_V1}/portfolios/${encodeURIComponent(portfolioId)}/orders${q}`);
+  },
+  cancelOrder: (portfolioId: string, orderId: string): Promise<PaperOrderOut> =>
+    apiRequest(
+      `${API_V1}/portfolios/${encodeURIComponent(portfolioId)}/orders/${encodeURIComponent(orderId)}/cancel`,
+      { method: "POST" },
+    ),
+  closePosition: (
+    portfolioId: string,
+    instrumentId: string,
+    payload?: ClosePositionRequest,
+    idempotencyKey?: string,
+  ): Promise<PaperTradeOut> =>
+    apiRequest(
+      `${API_V1}/portfolios/${encodeURIComponent(portfolioId)}/positions/${encodeURIComponent(instrumentId)}/close`,
+      {
+        method: "POST",
+        body: payload ?? {},
+        headers: idempotencyKey ? { "Idempotency-Key": idempotencyKey } : undefined,
+      },
+    ),
+  evaluateTriggers: (portfolioId: string): Promise<PaperTradeOut[]> =>
+    apiRequest(`${API_V1}/portfolios/${encodeURIComponent(portfolioId)}/evaluate-triggers`, {
+      method: "POST",
+    }),
   listPortfolioTrades: (portfolioId: string): Promise<PaperTradeOut[]> =>
     apiRequest(`${API_V1}/portfolios/${encodeURIComponent(portfolioId)}/trades`),
+  exportTradesCsv: async (portfolioId: string): Promise<string> => {
+    const base = getApiBaseUrl();
+    const token = getStoredToken();
+    const res = await fetch(
+      `${base}${API_V1}/portfolios/${encodeURIComponent(portfolioId)}/trades/export`,
+      {
+        headers: token ? { Authorization: `Bearer ${token}` } : undefined,
+      },
+    );
+    if (!res.ok) {
+      throw new Error(`CSV export failed (${res.status})`);
+    }
+    return res.text();
+  },
+  getPortfolioAnalytics: (portfolioId: string): Promise<PortfolioAnalyticsOut> =>
+    apiRequest(`${API_V1}/portfolios/${encodeURIComponent(portfolioId)}/analytics`),
+  applyCorporateAction: (
+    payload: CorporateActionRequest,
+  ): Promise<CorporateActionOut> =>
+    apiRequest(`${API_V1}/portfolios/corporate-actions`, {
+      method: "POST",
+      body: payload,
+    }),
+  listCorporateActions: (instrumentId?: string): Promise<CorporateActionOut[]> => {
+    const q = instrumentId ? `?instrument_id=${encodeURIComponent(instrumentId)}` : "";
+    return apiRequest(`${API_V1}/portfolios/corporate-actions/history${q}`);
+  },
 
   // Audit
   getAuditHistory: (limit = 50): Promise<AuditHistoryResponse> =>

@@ -1,16 +1,21 @@
 """Canonical API request and response schemas for SignalDesk AI."""
 
 from datetime import datetime
-from typing import Any
+from typing import Annotated, Any
 
-from pydantic import BaseModel, ConfigDict, Field, field_validator
+from pydantic import AfterValidator, BaseModel, ConfigDict, Field, field_validator
 
+from app.core.time_utils import ensure_utc, ensure_utc_required
 from app.schemas.enums import (
     AgentRole,
+    CorporateActionType,
     FactualStatus,
     FakeDisputeStatus,
     JobStatus,
     MarketSessionStatus,
+    OrderStatus,
+    OrderType,
+    ProductType,
     ReturnDefinition,
     RunScope,
     ScanOutcomeStatus,
@@ -22,6 +27,9 @@ from app.schemas.enums import (
     UserDecisionAction,
 )
 
+UtcDatetime = Annotated[datetime, AfterValidator(ensure_utc_required)]
+UtcDatetimeOpt = Annotated[datetime | None, AfterValidator(ensure_utc)]
+
 
 class ErrorDetail(BaseModel):
     code: str
@@ -32,7 +40,7 @@ class ErrorDetail(BaseModel):
 class ErrorResponse(BaseModel):
     error: ErrorDetail
     request_id: str | None = None
-    timestamp_utc: datetime
+    timestamp_utc: UtcDatetime
 
 
 # ---------------------------------------------------------------------------
@@ -79,7 +87,7 @@ class UserPublic(BaseModel):
     email: str
     full_name: str
     is_active: bool
-    created_at: datetime
+    created_at: UtcDatetime
 
 
 class AuthTokenResponse(BaseModel):
@@ -100,7 +108,7 @@ class HealthResponse(BaseModel):
     model_version: str
     formula_version: str
     signals_suspended: bool
-    timestamp_utc: datetime
+    timestamp_utc: UtcDatetime
 
 
 class ModelReliabilityResponse(BaseModel):
@@ -113,16 +121,19 @@ class ModelReliabilityResponse(BaseModel):
     benchmark_excess_return: float | None
     drift_score: float
     is_calibrated: bool
+    is_warming_up: bool = True
+    warming_min_samples: int = 5
+    drift_window: int = 10
     signals_suspended: bool
     suspension_reason: str | None
-    evaluated_at: datetime
+    evaluated_at: UtcDatetime
 
 
 class OutcomeEvaluationRequest(BaseModel):
     forecast_id: str
     realized_price: float = Field(..., gt=0)
     benchmark_return: float
-    realized_at: datetime
+    realized_at: UtcDatetime
 
 
 # ---------------------------------------------------------------------------
@@ -140,7 +151,7 @@ class InstrumentOut(BaseModel):
     sector: str
     status: str
     previous_tickers: list[str] = Field(default_factory=list)
-    delisted_at: datetime | None = None
+    delisted_at: UtcDatetimeOpt = None
 
 
 class MarketDataRecordOut(BaseModel):
@@ -154,11 +165,11 @@ class MarketDataRecordOut(BaseModel):
     isin: str
     provider: str
     source_url: str
-    event_time: datetime
-    published_at: datetime
-    updated_at: datetime
-    fetched_at: datetime
-    timestamp_utc: datetime
+    event_time: UtcDatetime
+    published_at: UtcDatetime
+    updated_at: UtcDatetime
+    fetched_at: UtcDatetime
+    timestamp_utc: UtcDatetime
     currency: str
     raw_price: float = Field(..., gt=0)
     adjusted_price: float = Field(..., gt=0)
@@ -184,7 +195,7 @@ class ClaimSubmitRequest(BaseModel):
     publisher_name: str | None = Field(default=None, max_length=200)
     title: str | None = Field(default=None, max_length=300)
     content: str = Field(..., min_length=5, max_length=50000)
-    published_at: datetime | None = None
+    published_at: UtcDatetimeOpt = None
     acknowledge_no_confidential_info: bool = Field(
         default=False,
         description=(
@@ -212,8 +223,8 @@ class ClaimEvidenceOut(BaseModel):
     syndicated_from_source_id: str | None = None
     stance: str
     exact_passage: str
-    published_at: datetime
-    fetched_at: datetime
+    published_at: UtcDatetime
+    fetched_at: UtcDatetime
 
 
 class ClaimOut(BaseModel):
@@ -231,10 +242,10 @@ class ClaimOut(BaseModel):
     total_source_count: int
     contradiction_reason: str | None = None
     security_notes: str | None = None
-    event_time: datetime | None = None
-    published_at: datetime | None = None
-    updated_at: datetime
-    fetched_at: datetime
+    event_time: UtcDatetimeOpt = None
+    published_at: UtcDatetimeOpt = None
+    updated_at: UtcDatetime
+    fetched_at: UtcDatetime
     evidences: list[ClaimEvidenceOut] = Field(default_factory=list)
 
 
@@ -274,7 +285,7 @@ class UserDecisionResponse(BaseModel):
     user_confidence: float
     baseline_excluded: bool = True
     confidentiality_warning: str
-    decided_at: datetime
+    decided_at: UtcDatetime
 
 
 class ConfirmPrepareResponse(BaseModel):
@@ -286,7 +297,7 @@ class ConfirmPrepareResponse(BaseModel):
     evidence_version: int
     original_evidence: list[ClaimEvidenceOut]
     challenge_token: str
-    challenge_expires_at: datetime
+    challenge_expires_at: UtcDatetime
     available_actions: list[str]
     disclaimer: str
 
@@ -303,7 +314,7 @@ class ConfirmCompleteResponse(BaseModel):
     decision_id: str
     claim_id: str
     proceed_hypothetically: bool
-    recorded_at: datetime
+    recorded_at: UtcDatetime
     evidence_version: int
     baseline_unaffected: bool = True
     message: str
@@ -314,7 +325,7 @@ class EvidenceOverviewResponse(BaseModel):
     claims: list[ClaimOut]
     independent_sources_count: int
     syndicated_copies_count: int
-    retrieved_at: datetime
+    retrieved_at: UtcDatetime
 
 
 # ---------------------------------------------------------------------------
@@ -324,7 +335,7 @@ class AgentArgumentOut(BaseModel):
     message_id: str
     agent_identity: str
     authorized_role: AgentRole
-    timestamp_utc: datetime
+    timestamp_utc: UtcDatetime
     schema_version: str
     evidence_ids: list[str]
     summary: str
@@ -349,23 +360,29 @@ class ForecastOut(BaseModel):
     instrument_id: str
     ticker: str
     starting_price: float = Field(..., gt=0)
-    price_timestamp: datetime
+    price_timestamp: UtcDatetime
     return_definition: ReturnDefinition
     forecast_horizon: str
     benchmark: str
     expected_return: float
+    gross_expected_return: float = 0.0
+    net_expected_return: float = 0.0
     lower_estimate: float
     central_estimate: float
     upper_estimate: float
     downside_estimate: float
+    confidence_level: float = 0.80
+    confidence_z_score: float = 1.2816
     forecast_uncertainty: float
     probability_positive: float = Field(..., ge=0.0, le=1.0)
+    is_low_confidence: bool = False
+    confidence_warnings: list[str] = Field(default_factory=list)
     transaction_cost_assumptions: dict[str, Any]
     evidence_ids: list[str]
     market_snapshot_id: str
     model_version: str
     formula_version: str
-    generated_at: datetime
+    generated_at: UtcDatetime
     calibration_notice: str
     simple_explanation: str
     projected_series: list[ForecastPoint]
@@ -422,8 +439,8 @@ class ScanResultOut(BaseModel):
     risk_adjusted_alternative: ScanCandidateOut | None = None
     candidates: list[ScanCandidateOut]
     coverage: ScanCoverageOut
-    started_at: datetime
-    completed_at: datetime | None = None
+    started_at: UtcDatetime
+    completed_at: UtcDatetimeOpt = None
 
 
 # ---------------------------------------------------------------------------
@@ -435,20 +452,30 @@ class SignalOut(BaseModel):
     ticker: str
     forecast_id: str
     run_scope: RunScope
+    forecast_horizon: str = "30D"
+    return_definition: ReturnDefinition = ReturnDefinition.TOTAL_RETURN
     scenario_id: str | None = None
     state: SignalState
+    allowed_transitions: list[SignalState] = Field(default_factory=list)
     entry_conditions: str
     eligible_entry_min: float
     eligible_entry_max: float
     profit_target: float
+    profit_target_move_pct: float = 0.0
     risk_threshold: float
+    stop_loss_method: str = "VOLATILITY_STOP"
+    risk_reward_ratio: float | None = None
     thesis_invalidation: str
-    forecast_expiry: datetime
+    forecast_expiry: UtcDatetime
     estimated_quantity: int
     estimated_gross_return: float
     estimated_net_return: float
+    blocker_reasons: list[str] = Field(default_factory=list)
+    is_low_confidence: bool = False
+    verified_claim_count: int = 0
+    checked_forecast_count: int = 0
     recheck_reason: str | None = None
-    updated_at: datetime
+    updated_at: UtcDatetime
 
 
 class SignalTransitionRequest(BaseModel):
@@ -524,8 +551,8 @@ class ScenarioOut(BaseModel):
     included_claim_ids: list[str]
     latest_scenario_forecast_id: str | None = None
     shocks_applied: list[dict[str, Any]] = Field(default_factory=list)
-    created_at: datetime
-    updated_at: datetime
+    created_at: UtcDatetime
+    updated_at: UtcDatetime
 
 
 # ---------------------------------------------------------------------------
@@ -537,20 +564,48 @@ class PaperPositionOut(BaseModel):
     sector: str
     quantity: int
     average_price: float
+    cost_basis_with_fees: float = 0.0
+    current_price: float = 0.0
     market_value: float
     unrealized_pnl: float
+    unrealized_pnl_excl_fees: float = 0.0
+    unrealized_pnl_incl_fees: float = 0.0
+    return_pct_excl_fees: float = 0.0
+    return_pct_incl_fees: float = 0.0
+    stop_loss_price: float | None = None
+    take_profit_price: float | None = None
+    distance_to_stop_pct: float | None = None
+    distance_to_target_pct: float | None = None
+    trigger_status: str = "NONE"
+    product_type: ProductType = ProductType.DELIVERY
+    signal_id: str | None = None
+    forecast_id: str | None = None
+    opened_at: UtcDatetimeOpt = None
 
 
 class PaperPortfolioOut(BaseModel):
     portfolio_id: str
     user_id: str
+    name: str = "Default Portfolio"
     run_scope: RunScope
     scenario_id: str | None = None
+    product_type: ProductType = ProductType.DELIVERY
     initial_capital: float
     available_cash: float
     total_equity: float
     drawdown_pct: float
+    realized_pnl_excl_fees: float = 0.0
+    realized_pnl_incl_fees: float = 0.0
+    unrealized_pnl_excl_fees: float = 0.0
+    unrealized_pnl_incl_fees: float = 0.0
+    total_fees_paid: float = 0.0
+    max_position_pct: float = 0.20
+    max_sector_exposure_pct: float = 0.35
+    max_positions: int = 10
+    daily_loss_limit_pct: float = 0.05
+    risk_per_trade_pct: float = 0.015
     positions: list[PaperPositionOut]
+    all_positions_note: str = "Showing all open positions in this portfolio regardless of selected stock."
     paper_trading_disclaimer: str = (
         "Educational paper trading only. No real money or live exchange execution."
     )
@@ -561,9 +616,16 @@ class PaperTradeRequest(BaseModel):
     instrument_id: str
     side: TradeSide
     quantity: int = Field(..., gt=0, le=1000000)
-    order_type: str = Field(default="MARKET", pattern="^(MARKET|LIMIT)$")
+    order_type: OrderType = OrderType.MARKET
+    product_type: ProductType = ProductType.DELIVERY
     limit_price: float | None = Field(default=None, gt=0)
+    trigger_price: float | None = Field(default=None, gt=0)
+    stop_loss_price: float | None = Field(default=None, gt=0)
+    take_profit_price: float | None = Field(default=None, gt=0)
     signal_id: str | None = None
+    override_confirmed: bool = False
+    notes: str | None = Field(default=None, max_length=500)
+    idempotency_key: str | None = Field(default=None, max_length=128)
 
 
 class PaperTradeOut(BaseModel):
@@ -572,6 +634,7 @@ class PaperTradeOut(BaseModel):
     instrument_id: str
     ticker: str
     side: TradeSide
+    product_type: ProductType = ProductType.DELIVERY
     requested_quantity: int
     executed_quantity: int
     execution_status: TradeExecutionStatus
@@ -580,9 +643,112 @@ class PaperTradeOut(BaseModel):
     estimated_fees_and_taxes: float
     slippage_cost: float
     spread_cost: float
+    realized_pnl_gross: float | None = None
+    realized_pnl_net: float | None = None
     rejection_reason: str | None = None
+    notes: str | None = None
+    signal_snapshot: dict[str, Any] | None = None
+    trigger_reason: str | None = None
+    override_confirmed: bool = False
     execution_assumptions: dict[str, Any]
-    executed_at: datetime
+    executed_at: UtcDatetime
+
+
+class PaperOrderOut(BaseModel):
+    order_id: str
+    portfolio_id: str
+    instrument_id: str
+    ticker: str
+    side: TradeSide
+    order_type: OrderType
+    product_type: ProductType
+    quantity: int
+    limit_price: float | None = None
+    trigger_price: float | None = None
+    stop_loss_price: float | None = None
+    take_profit_price: float | None = None
+    status: OrderStatus
+    queued_reason: str | None = None
+    signal_id: str | None = None
+    override_confirmed: bool = False
+    notes: str | None = None
+    executed_trade_id: str | None = None
+    created_at: UtcDatetime
+    updated_at: UtcDatetime
+
+
+class PaperOrderSubmitResponse(BaseModel):
+    status: str
+    trade: PaperTradeOut | None = None
+    order: PaperOrderOut | None = None
+    message: str
+
+
+class ClosePositionRequest(BaseModel):
+    quantity: int | None = Field(default=None, gt=0, le=1000000)
+    notes: str | None = Field(default=None, max_length=500)
+    idempotency_key: str | None = Field(default=None, max_length=128)
+
+
+class PortfolioCreateRequest(BaseModel):
+    name: str = Field(..., min_length=2, max_length=100)
+    initial_capital: float = Field(..., ge=1000.0, le=1_000_000_000.0)
+    product_type: ProductType = ProductType.DELIVERY
+    max_position_pct: float | None = Field(default=None, gt=0.0, le=1.0)
+    max_sector_exposure_pct: float | None = Field(default=None, gt=0.0, le=1.0)
+    max_positions: int | None = Field(default=None, ge=1, le=200)
+    daily_loss_limit_pct: float | None = Field(default=None, gt=0.0, le=1.0)
+    risk_per_trade_pct: float | None = Field(default=None, gt=0.0, le=0.25)
+
+
+class PortfolioResetRequest(BaseModel):
+    starting_capital: float | None = Field(default=None, ge=1000.0, le=1_000_000_000.0)
+
+
+class CorporateActionRequest(BaseModel):
+    instrument_id: str
+    action_type: CorporateActionType
+    ratio_or_amount: float = Field(..., gt=0.0)
+    ex_date: UtcDatetimeOpt = None
+    notes: str | None = Field(default=None, max_length=500)
+
+
+class CorporateActionOut(BaseModel):
+    action_id: str
+    instrument_id: str
+    ticker: str
+    action_type: CorporateActionType
+    ratio_or_amount: float
+    ex_date: UtcDatetime
+    notes: str | None = None
+    applied_at: UtcDatetime
+
+
+class EquityCurvePoint(BaseModel):
+    timestamp: UtcDatetime
+    label: str
+    equity_incl_fees: float
+    equity_excl_fees: float
+    benchmark_equity: float
+
+
+class PortfolioAnalyticsOut(BaseModel):
+    portfolio_id: str
+    initial_capital: float
+    realized_pnl_excl_fees: float
+    realized_pnl_incl_fees: float
+    unrealized_pnl_excl_fees: float
+    unrealized_pnl_incl_fees: float
+    total_fees_paid: float
+    closed_trades_count: int
+    win_rate: float | None = None
+    avg_win_excl_fees: float | None = None
+    avg_win_incl_fees: float | None = None
+    avg_loss_excl_fees: float | None = None
+    avg_loss_incl_fees: float | None = None
+    max_drawdown_excl_fees: float
+    max_drawdown_incl_fees: float
+    equity_curve: list[EquityCurvePoint]
 
 
 # ---------------------------------------------------------------------------
@@ -599,7 +765,7 @@ class AuditEntryOut(BaseModel):
     payload_summary: dict[str, Any]
     prev_hash: str
     entry_hash: str
-    created_at: datetime
+    created_at: UtcDatetime
 
 
 class AuditHistoryResponse(BaseModel):

@@ -46,7 +46,10 @@ export function SignalRulesAccordion({
   onTransitioned,
 }: SignalRulesAccordionProps) {
   const { t } = useLanguage();
-  const nextStates = ALLOWED_TRANSITIONS[signal.state];
+  const nextStates =
+    Array.isArray(signal.allowed_transitions)
+      ? signal.allowed_transitions
+      : ALLOWED_TRANSITIONS[signal.state];
   const [targetState, setTargetState] = useState<SignalState>(nextStates[0] ?? "WATCH");
   const [reason, setReason] = useState("");
   const [submitting, setSubmitting] = useState(false);

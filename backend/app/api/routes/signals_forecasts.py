@@ -18,6 +18,7 @@ from app.services.market_data import (
 )
 from app.services.scenario import build_scenario_context
 from app.services.signals import (
+    build_signal_dedup_key,
     create_or_update_signal_from_forecast,
     revalidate_signal,
     transition_signal_state,
@@ -34,16 +35,27 @@ def list_signals(
     db: Session = Depends(get_db),
     user: User | None = Depends(get_optional_user),
 ) -> list[SignalOut]:
-    stmt = select(SignalRecord).order_by(SignalRecord.updated_at.desc()).limit(50)
+    stmt = select(SignalRecord).order_by(SignalRecord.updated_at.desc()).limit(100)
     if run_scope:
         stmt = stmt.where(SignalRecord.run_scope == run_scope.value)
     if instrument_id:
         stmt = stmt.where(SignalRecord.instrument_id == instrument_id)
     rows = list(db.scalars(stmt).all())
     visible: list[SignalOut] = []
+    seen_keys: set[str] = set()
     for sig in rows:
         if sig.run_scope == RunScope.SCENARIO.value and (not user or sig.user_id != user.user_id):
             continue
+        dedup_key = sig.dedup_key or build_signal_dedup_key(
+            instrument_id=sig.instrument_id,
+            run_scope=sig.run_scope,
+            forecast_horizon=getattr(sig, "forecast_horizon", "30D"),
+            return_definition=getattr(sig, "return_definition", "TOTAL_RETURN"),
+            scenario_id=sig.scenario_id,
+        )
+        if dedup_key in seen_keys:
+            continue
+        seen_keys.add(dedup_key)
         latest_snap = db.scalar(
             select(MarketSnapshot)
             .where(MarketSnapshot.instrument_id == sig.instrument_id)
@@ -51,7 +63,9 @@ def list_signals(
             .limit(1)
         )
         sig = revalidate_signal(db, sig, latest_snap.raw_price if latest_snap else None)
-        visible.append(serialize_signal(sig))
+        fct = db.get(ForecastRun, sig.forecast_id)
+        ref_price = latest_snap.raw_price if latest_snap else (fct.starting_price if fct else None)
+        visible.append(serialize_signal(sig, reference_price=ref_price))
     return visible
 
 
@@ -75,7 +89,9 @@ def get_signal(
         .limit(1)
     )
     sig = revalidate_signal(db, sig, latest_snap.raw_price if latest_snap else None)
-    return serialize_signal(sig)
+    fct = db.get(ForecastRun, sig.forecast_id)
+    ref_price = latest_snap.raw_price if latest_snap else (fct.starting_price if fct else None)
+    return serialize_signal(sig, reference_price=ref_price)
 
 
 @router.post("/signals/{signal_id}/transition", response_model=SignalOut)

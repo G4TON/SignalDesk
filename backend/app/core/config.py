@@ -55,6 +55,77 @@ class Settings(BaseSettings):
     model_version: str = "signaldesk-model-v1.0.0"
     formula_version: str = "deterministic-formula-v1.0.0"
 
+    # Paper trading & risk rules (all configurable; zero hardcoded portfolio limits)
+    default_starting_capital: float = Field(default=1_000_000.0, gt=0)
+    default_max_position_pct: float = Field(default=0.20, gt=0, le=1.0)
+    default_max_sector_exposure_pct: float = Field(default=0.35, gt=0, le=1.0)
+    default_max_positions: int = Field(default=10, ge=1, le=200)
+    default_max_drawdown_pct: float = Field(default=0.15, gt=0, le=1.0)
+    default_daily_loss_limit_pct: float = Field(default=0.05, gt=0, le=1.0)
+    default_risk_per_trade_pct: float = Field(default=0.015, gt=0, le=0.25)
+    max_adv_participation: float = Field(default=0.01, gt=0, le=0.25)
+    max_order_quantity: int = Field(default=1_000_000, ge=1)
+    signal_allocation_pct: float = Field(default=0.10, gt=0, le=1.0)
+
+    # Full Indian Fee & Slippage Schedule (Delivery & Intraday)
+    delivery_brokerage_pct: float = Field(default=0.0005, ge=0.0)
+    delivery_brokerage_cap_inr: float = Field(default=20.0, ge=0.0)
+    delivery_stt_pct: float = Field(default=0.001, ge=0.0)
+    delivery_exchange_txn_pct: float = Field(default=0.0000325, ge=0.0)
+    delivery_sebi_pct: float = Field(default=0.000001, ge=0.0)
+    delivery_stamp_duty_pct: float = Field(default=0.00015, ge=0.0)
+
+    intraday_brokerage_pct: float = Field(default=0.0003, ge=0.0)
+    intraday_brokerage_cap_inr: float = Field(default=20.0, ge=0.0)
+    intraday_stt_pct: float = Field(default=0.00025, ge=0.0)
+    intraday_exchange_txn_pct: float = Field(default=0.0000325, ge=0.0)
+    intraday_sebi_pct: float = Field(default=0.000001, ge=0.0)
+    intraday_stamp_duty_pct: float = Field(default=0.00003, ge=0.0)
+
+    gst_rate: float = Field(default=0.18, ge=0.0, le=1.0)
+    slippage_base_pct: float = Field(default=0.0005, ge=0.0)
+    slippage_impact_pct: float = Field(default=0.001, ge=0.0)
+
+    # Volatility, Forecast Bands, Stop-Loss & Signal Quality
+    volatility_lookback_days: int = Field(default=20, ge=5, le=252)
+    trading_days_per_year: int = Field(default=252, ge=200, le=366)
+    default_annualized_volatility: float = Field(default=0.22, gt=0.0, le=2.0)
+    forecast_band_confidence: float = Field(default=0.80, gt=0.50, lt=0.999)
+    downside_confidence: float = Field(default=0.95, gt=0.50, lt=0.999)
+    stop_loss_volatility_multiplier: float = Field(default=1.5, gt=0.2, le=5.0)
+    min_stop_distance_pct: float = Field(default=0.02, gt=0.001, le=0.50)
+    min_risk_reward_ratio: float = Field(default=1.5, ge=0.5, le=10.0)
+    min_signal_net_return: float = Field(default=0.015, ge=-0.5, le=1.0)
+    min_signal_win_probability: float = Field(default=0.56, ge=0.0, le=1.0)
+    min_watch_win_probability: float = Field(default=0.50, ge=0.0, le=1.0)
+    exit_signal_net_return_threshold: float = Field(default=-0.02, ge=-0.5, le=0.5)
+    min_verified_claims_for_high_conf: int = Field(default=2, ge=0)
+    min_checked_forecasts_for_high_conf: int = Field(default=5, ge=0)
+    min_win_prob_for_high_conf: float = Field(default=0.55, ge=0.0, le=1.0)
+    signal_min_expiry_days: int = Field(default=2, ge=1, le=90)
+    signal_max_expiry_days: int = Field(default=14, ge=1, le=180)
+    entry_band_lower_pct: float = Field(default=0.015, ge=0.0, le=0.25)
+    entry_band_upper_pct: float = Field(default=0.010, ge=0.0, le=0.25)
+    scanner_min_adv_liquidity: float = Field(default=500_000.0, ge=0.0)
+    scanner_min_net_return: float = Field(default=0.005, ge=-0.5, le=1.0)
+
+    # NSE Market Hours & Trading Calendar
+    nse_preopen_time_ist: str = "09:00"
+    nse_open_time_ist: str = "09:15"
+    nse_close_time_ist: str = "15:30"
+    enforce_market_hours: bool = True
+    nse_holidays_csv: str = (
+        "2026-01-26,2026-03-03,2026-03-26,2026-03-31,2026-04-03,"
+        "2026-04-14,2026-05-01,2026-08-15,2026-10-02,2026-10-20,"
+        "2026-11-10,2026-12-25"
+    )
+    market_closed_order_policy: Literal["QUEUE", "BLOCK"] = "QUEUE"
+
+    # Track Record & Drift Guard
+    reliability_warming_min_samples: int = Field(default=5, ge=1, le=500)
+    reliability_drift_window: int = Field(default=10, ge=1, le=500)
+    reliability_drift_suspend_threshold: float = Field(default=0.35, gt=0.0, le=1.0)
+
     @field_validator("secret_key")
     @classmethod
     def validate_production_secret(cls, value: str, info) -> str:
@@ -70,6 +141,10 @@ class Settings(BaseSettings):
     @property
     def cors_origin_list(self) -> list[str]:
         return [o.strip() for o in self.cors_origins.split(",") if o.strip()]
+
+    @property
+    def nse_holiday_set(self) -> set[str]:
+        return {h.strip() for h in self.nse_holidays_csv.split(",") if h.strip()}
 
 
 @lru_cache

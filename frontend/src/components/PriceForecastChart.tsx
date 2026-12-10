@@ -216,7 +216,8 @@ export function PriceForecastChart({ forecast, marketData }: PriceForecastChartP
             />
           </svg>
           <span>
-            {t.chart.rangeLabel} ({formatSignedPct(forecast.lower_estimate)} –{" "}
+            {Math.round((forecast.confidence_level ?? 0.8) * 100)}%{" "}
+            {t.chart.confidenceBandFmt} ({formatSignedPct(forecast.lower_estimate)} –{" "}
             {formatSignedPct(forecast.upper_estimate)})
           </span>
         </span>
@@ -480,6 +481,7 @@ export function PriceForecastChart({ forecast, marketData }: PriceForecastChartP
       </div>
 
       <div className="small muted">{forecast.calibration_notice}</div>
+      <div className="small muted">{t.chart.grossCentralNote}</div>
 
       {showDataTable ? (
         <div className="table-wrap">

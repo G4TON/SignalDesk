@@ -5,12 +5,16 @@ from datetime import UTC, datetime
 from sqlalchemy import select
 from sqlalchemy.orm import Session
 
+from app.core.config import get_settings
+from app.core.time_utils import ensure_utc_required
 from app.db.models import (
     AgentMessage,
     AnalysisJob,
     Claim,
+    CorporateAction,
     ForecastRun,
     MarketSnapshot,
+    PaperOrder,
     PaperPortfolio,
     PaperTrade,
     ScanRun,
@@ -21,8 +25,10 @@ from app.schemas.api import (
     AgentArgumentOut,
     ClaimEvidenceOut,
     ClaimOut,
+    CorporateActionOut,
     ForecastOut,
     MarketDataRecordOut,
+    PaperOrderOut,
     PaperPortfolioOut,
     PaperPositionOut,
     PaperTradeOut,
@@ -34,10 +40,14 @@ from app.schemas.api import (
 )
 from app.schemas.enums import (
     AgentRole,
+    CorporateActionType,
     FactualStatus,
     FakeDisputeStatus,
     JobStatus,
     MarketSessionStatus,
+    OrderStatus,
+    OrderType,
+    ProductType,
     ReturnDefinition,
     RunScope,
     ScanOutcomeStatus,
@@ -48,6 +58,7 @@ from app.schemas.enums import (
     TradeSide,
 )
 from app.services.paper_trading import compute_portfolio_valuation
+from app.services.signals import get_allowed_transitions
 
 
 def serialize_market_snapshot(snap: MarketSnapshot) -> MarketDataRecordOut:
@@ -169,12 +180,26 @@ def serialize_forecast(db: Session, forecast: ForecastRun) -> ForecastOut:
         forecast_horizon=forecast.forecast_horizon,
         benchmark=forecast.benchmark,
         expected_return=forecast.expected_return,
+        gross_expected_return=(
+            forecast.gross_expected_return
+            if forecast.gross_expected_return is not None
+            else forecast.central_estimate
+        ),
+        net_expected_return=(
+            forecast.net_expected_return
+            if forecast.net_expected_return is not None
+            else forecast.expected_return
+        ),
         lower_estimate=forecast.lower_estimate,
         central_estimate=forecast.central_estimate,
         upper_estimate=forecast.upper_estimate,
         downside_estimate=forecast.downside_estimate,
+        confidence_level=getattr(forecast, "confidence_level", 0.80),
+        confidence_z_score=getattr(forecast, "confidence_z_score", 1.2816),
         forecast_uncertainty=forecast.forecast_uncertainty,
         probability_positive=forecast.probability_positive,
+        is_low_confidence=bool(getattr(forecast, "is_low_confidence", False)),
+        confidence_warnings=list(getattr(forecast, "confidence_warnings", []) or []),
         transaction_cost_assumptions=forecast.transaction_cost_assumptions,
         evidence_ids=forecast.evidence_ids,
         market_snapshot_id=forecast.market_snapshot_id,
@@ -227,27 +252,40 @@ def serialize_scan(db: Session, scan: ScanRun) -> ScanResultOut:
     )
 
 
-def serialize_signal(sig: SignalRecord) -> SignalOut:
+def serialize_signal(sig: SignalRecord, reference_price: float | None = None) -> SignalOut:
+    state = SignalState(sig.state)
+    ref = reference_price if reference_price and reference_price > 0 else (sig.eligible_entry_min + sig.eligible_entry_max) / 2.0
+    target_move = round((sig.profit_target - ref) / max(ref, 1e-6), 5) if ref > 0 else 0.0
     return SignalOut(
         signal_id=sig.signal_id,
         instrument_id=sig.instrument_id,
         ticker=sig.ticker,
         forecast_id=sig.forecast_id,
         run_scope=RunScope(sig.run_scope),
+        forecast_horizon=getattr(sig, "forecast_horizon", "30D"),
+        return_definition=ReturnDefinition(getattr(sig, "return_definition", ReturnDefinition.TOTAL_RETURN.value)),
         scenario_id=sig.scenario_id,
-        state=SignalState(sig.state),
+        state=state,
+        allowed_transitions=get_allowed_transitions(state),
         entry_conditions=sig.entry_conditions,
         eligible_entry_min=sig.eligible_entry_min,
         eligible_entry_max=sig.eligible_entry_max,
         profit_target=sig.profit_target,
+        profit_target_move_pct=target_move,
         risk_threshold=sig.risk_threshold,
+        stop_loss_method=getattr(sig, "stop_loss_method", "VOLATILITY_STOP"),
+        risk_reward_ratio=getattr(sig, "risk_reward_ratio", None),
         thesis_invalidation=sig.thesis_invalidation,
-        forecast_expiry=sig.forecast_expiry,
+        forecast_expiry=ensure_utc_required(sig.forecast_expiry),
         estimated_quantity=sig.estimated_quantity,
         estimated_gross_return=sig.estimated_gross_return,
         estimated_net_return=sig.estimated_net_return,
+        blocker_reasons=list(getattr(sig, "blocker_reasons", []) or []),
+        is_low_confidence=bool(getattr(sig, "is_low_confidence", False)),
+        verified_claim_count=int(getattr(sig, "verified_claim_count", 0) or 0),
+        checked_forecast_count=int(getattr(sig, "checked_forecast_count", 0) or 0),
         recheck_reason=sig.recheck_reason,
-        updated_at=sig.updated_at,
+        updated_at=ensure_utc_required(sig.updated_at),
     )
 
 
@@ -268,16 +306,31 @@ def serialize_scenario(scen: ScenarioRun) -> ScenarioOut:
 
 
 def serialize_portfolio(db: Session, portfolio: PaperPortfolio) -> PaperPortfolioOut:
+    settings = get_settings()
     equity, dd, pos_views = compute_portfolio_valuation(db, portfolio)
+    unreal_excl = round(sum(float(p.get("unrealized_pnl_excl_fees", p.get("unrealized_pnl", 0.0))) for p in pos_views), 2)
+    unreal_incl = round(sum(float(p.get("unrealized_pnl_incl_fees", p.get("unrealized_pnl", 0.0))) for p in pos_views), 2)
     return PaperPortfolioOut(
         portfolio_id=portfolio.portfolio_id,
         user_id=portfolio.user_id,
+        name=getattr(portfolio, "name", "Default Portfolio"),
         run_scope=RunScope(portfolio.run_scope),
         scenario_id=portfolio.scenario_id,
+        product_type=ProductType(getattr(portfolio, "product_type", ProductType.DELIVERY.value)),
         initial_capital=portfolio.initial_capital,
         available_cash=portfolio.available_cash,
         total_equity=equity,
         drawdown_pct=dd,
+        realized_pnl_excl_fees=round(float(getattr(portfolio, "realized_pnl_gross", 0.0) or 0.0), 2),
+        realized_pnl_incl_fees=round(float(getattr(portfolio, "realized_pnl_net", 0.0) or 0.0), 2),
+        unrealized_pnl_excl_fees=unreal_excl,
+        unrealized_pnl_incl_fees=unreal_incl,
+        total_fees_paid=round(float(getattr(portfolio, "total_fees_paid", 0.0) or 0.0), 2),
+        max_position_pct=float(portfolio.max_position_pct or settings.default_max_position_pct),
+        max_sector_exposure_pct=float(portfolio.max_sector_exposure_pct or settings.default_max_sector_exposure_pct),
+        max_positions=int(portfolio.max_positions or settings.default_max_positions),
+        daily_loss_limit_pct=float(portfolio.daily_loss_limit_pct or settings.default_daily_loss_limit_pct),
+        risk_per_trade_pct=float(portfolio.risk_per_trade_pct or settings.default_risk_per_trade_pct),
         positions=[PaperPositionOut.model_validate(p) for p in pos_views],
     )
 
@@ -289,6 +342,7 @@ def serialize_trade(trade: PaperTrade) -> PaperTradeOut:
         instrument_id=trade.instrument_id,
         ticker=trade.ticker,
         side=TradeSide(trade.side),
+        product_type=ProductType(getattr(trade, "product_type", ProductType.DELIVERY.value)),
         requested_quantity=trade.requested_quantity,
         executed_quantity=trade.executed_quantity,
         execution_status=TradeExecutionStatus(trade.execution_status),
@@ -297,7 +351,51 @@ def serialize_trade(trade: PaperTrade) -> PaperTradeOut:
         estimated_fees_and_taxes=trade.estimated_fees_and_taxes,
         slippage_cost=trade.slippage_cost,
         spread_cost=trade.spread_cost,
+        realized_pnl_gross=getattr(trade, "realized_pnl_gross", None),
+        realized_pnl_net=getattr(trade, "realized_pnl_net", None),
         rejection_reason=trade.rejection_reason,
+        notes=getattr(trade, "notes", None),
+        signal_snapshot=getattr(trade, "signal_snapshot", None),
+        trigger_reason=getattr(trade, "trigger_reason", None),
+        override_confirmed=bool(getattr(trade, "override_confirmed", False)),
         execution_assumptions=trade.execution_assumptions,
-        executed_at=trade.executed_at,
+        executed_at=ensure_utc_required(trade.executed_at),
+    )
+
+
+def serialize_order(order: PaperOrder) -> PaperOrderOut:
+    return PaperOrderOut(
+        order_id=order.order_id,
+        portfolio_id=order.portfolio_id,
+        instrument_id=order.instrument_id,
+        ticker=order.ticker,
+        side=TradeSide(order.side),
+        order_type=OrderType(order.order_type),
+        product_type=ProductType(order.product_type),
+        quantity=order.quantity,
+        limit_price=order.limit_price,
+        trigger_price=order.trigger_price,
+        stop_loss_price=order.stop_loss_price,
+        take_profit_price=order.take_profit_price,
+        status=OrderStatus(order.status),
+        queued_reason=order.queued_reason,
+        signal_id=order.signal_id,
+        override_confirmed=order.override_confirmed,
+        notes=order.notes,
+        executed_trade_id=order.executed_trade_id,
+        created_at=ensure_utc_required(order.created_at),
+        updated_at=ensure_utc_required(order.updated_at),
+    )
+
+
+def serialize_corporate_action(action: CorporateAction) -> CorporateActionOut:
+    return CorporateActionOut(
+        action_id=action.action_id,
+        instrument_id=action.instrument_id,
+        ticker=action.ticker,
+        action_type=CorporateActionType(action.action_type),
+        ratio_or_amount=action.ratio_or_amount,
+        ex_date=ensure_utc_required(action.ex_date),
+        notes=action.notes,
+        applied_at=ensure_utc_required(action.applied_at),
     )

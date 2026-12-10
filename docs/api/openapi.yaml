@@ -5,7 +5,6 @@ info:
     multi-agent debate, deterministic forecasting, stock scanning, signals, and paper
     trading.
   version: 0.1.0
-  x-owner: Backend Engineering — Coordinate contract changes with Aryan (Frontend)
 paths:
   /api/v1/auth/register:
     post:
@@ -147,6 +146,7 @@ paths:
         schema:
           anyOf:
           - type: string
+            maxLength: 128
           - type: 'null'
           title: Idempotency-Key
       requestBody:
@@ -856,18 +856,91 @@ paths:
                 title: Response List Portfolios Api V1 Portfolios Get
       security:
       - HTTPBearer: []
+    post:
+      tags:
+      - Paper Trading
+      summary: Create Portfolio
+      operationId: create_portfolio_api_v1_portfolios_post
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/PortfolioCreateRequest'
+        required: true
+      responses:
+        '201':
+          description: Successful Response
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/PaperPortfolioOut'
+        '422':
+          description: Validation Error
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/HTTPValidationError'
+      security:
+      - HTTPBearer: []
+  /api/v1/portfolios/{portfolio_id}/reset:
+    post:
+      tags:
+      - Paper Trading
+      summary: Reset Portfolio
+      operationId: reset_portfolio_api_v1_portfolios__portfolio_id__reset_post
+      security:
+      - HTTPBearer: []
+      parameters:
+      - name: portfolio_id
+        in: path
+        required: true
+        schema:
+          type: string
+          title: Portfolio Id
+      requestBody:
+        content:
+          application/json:
+            schema:
+              anyOf:
+              - $ref: '#/components/schemas/PortfolioResetRequest'
+              - type: 'null'
+              title: Body
+      responses:
+        '200':
+          description: Successful Response
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/PaperPortfolioOut'
+        '422':
+          description: Validation Error
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/HTTPValidationError'
   /api/v1/portfolios/trades:
     post:
       tags:
       - Paper Trading
       summary: Submit Paper Trade
       operationId: submit_paper_trade_api_v1_portfolios_trades_post
+      security:
+      - HTTPBearer: []
+      parameters:
+      - name: Idempotency-Key
+        in: header
+        required: false
+        schema:
+          anyOf:
+          - type: string
+          - type: 'null'
+          title: Idempotency-Key
       requestBody:
+        required: true
         content:
           application/json:
             schema:
               $ref: '#/components/schemas/PaperTradeRequest'
-        required: true
       responses:
         '201':
           description: Successful Response
@@ -881,8 +954,190 @@ paths:
             application/json:
               schema:
                 $ref: '#/components/schemas/HTTPValidationError'
+  /api/v1/portfolios/orders:
+    post:
+      tags:
+      - Paper Trading
+      summary: Submit Order
+      operationId: submit_order_api_v1_portfolios_orders_post
       security:
       - HTTPBearer: []
+      parameters:
+      - name: Idempotency-Key
+        in: header
+        required: false
+        schema:
+          anyOf:
+          - type: string
+          - type: 'null'
+          title: Idempotency-Key
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/PaperTradeRequest'
+      responses:
+        '201':
+          description: Successful Response
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/PaperOrderSubmitResponse'
+        '422':
+          description: Validation Error
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/HTTPValidationError'
+  /api/v1/portfolios/{portfolio_id}/orders:
+    get:
+      tags:
+      - Paper Trading
+      summary: List Orders
+      operationId: list_orders_api_v1_portfolios__portfolio_id__orders_get
+      security:
+      - HTTPBearer: []
+      parameters:
+      - name: portfolio_id
+        in: path
+        required: true
+        schema:
+          type: string
+          title: Portfolio Id
+      - name: status
+        in: query
+        required: false
+        schema:
+          anyOf:
+          - $ref: '#/components/schemas/OrderStatus'
+          - type: 'null'
+          title: Status
+      responses:
+        '200':
+          description: Successful Response
+          content:
+            application/json:
+              schema:
+                type: array
+                items:
+                  $ref: '#/components/schemas/PaperOrderOut'
+                title: Response List Orders Api V1 Portfolios  Portfolio Id  Orders
+                  Get
+        '422':
+          description: Validation Error
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/HTTPValidationError'
+  /api/v1/portfolios/{portfolio_id}/orders/{order_id}/cancel:
+    post:
+      tags:
+      - Paper Trading
+      summary: Cancel Order
+      operationId: cancel_order_api_v1_portfolios__portfolio_id__orders__order_id__cancel_post
+      security:
+      - HTTPBearer: []
+      parameters:
+      - name: portfolio_id
+        in: path
+        required: true
+        schema:
+          type: string
+          title: Portfolio Id
+      - name: order_id
+        in: path
+        required: true
+        schema:
+          type: string
+          title: Order Id
+      responses:
+        '200':
+          description: Successful Response
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/PaperOrderOut'
+        '422':
+          description: Validation Error
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/HTTPValidationError'
+  /api/v1/portfolios/{portfolio_id}/positions/{instrument_id}/close:
+    post:
+      tags:
+      - Paper Trading
+      summary: Close Position
+      operationId: close_position_api_v1_portfolios__portfolio_id__positions__instrument_id__close_post
+      security:
+      - HTTPBearer: []
+      parameters:
+      - name: portfolio_id
+        in: path
+        required: true
+        schema:
+          type: string
+          title: Portfolio Id
+      - name: instrument_id
+        in: path
+        required: true
+        schema:
+          type: string
+          title: Instrument Id
+      requestBody:
+        content:
+          application/json:
+            schema:
+              anyOf:
+              - $ref: '#/components/schemas/ClosePositionRequest'
+              - type: 'null'
+              title: Body
+      responses:
+        '201':
+          description: Successful Response
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/PaperTradeOut'
+        '422':
+          description: Validation Error
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/HTTPValidationError'
+  /api/v1/portfolios/{portfolio_id}/evaluate-triggers:
+    post:
+      tags:
+      - Paper Trading
+      summary: Trigger Check
+      operationId: trigger_check_api_v1_portfolios__portfolio_id__evaluate_triggers_post
+      security:
+      - HTTPBearer: []
+      parameters:
+      - name: portfolio_id
+        in: path
+        required: true
+        schema:
+          type: string
+          title: Portfolio Id
+      responses:
+        '200':
+          description: Successful Response
+          content:
+            application/json:
+              schema:
+                type: array
+                items:
+                  $ref: '#/components/schemas/PaperTradeOut'
+                title: Response Trigger Check Api V1 Portfolios  Portfolio Id  Evaluate
+                  Triggers Post
+        '422':
+          description: Validation Error
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/HTTPValidationError'
   /api/v1/portfolios/{portfolio_id}/trades:
     get:
       tags:
@@ -909,6 +1164,122 @@ paths:
                   $ref: '#/components/schemas/PaperTradeOut'
                 title: Response List Portfolio Trades Api V1 Portfolios  Portfolio
                   Id  Trades Get
+        '422':
+          description: Validation Error
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/HTTPValidationError'
+  /api/v1/portfolios/{portfolio_id}/trades/export:
+    get:
+      tags:
+      - Paper Trading
+      summary: Export Portfolio Trades Csv
+      operationId: export_portfolio_trades_csv_api_v1_portfolios__portfolio_id__trades_export_get
+      security:
+      - HTTPBearer: []
+      parameters:
+      - name: portfolio_id
+        in: path
+        required: true
+        schema:
+          type: string
+          title: Portfolio Id
+      responses:
+        '200':
+          description: Successful Response
+          content:
+            application/json:
+              schema: {}
+        '422':
+          description: Validation Error
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/HTTPValidationError'
+  /api/v1/portfolios/{portfolio_id}/analytics:
+    get:
+      tags:
+      - Paper Trading
+      summary: Get Portfolio Analytics
+      operationId: get_portfolio_analytics_api_v1_portfolios__portfolio_id__analytics_get
+      security:
+      - HTTPBearer: []
+      parameters:
+      - name: portfolio_id
+        in: path
+        required: true
+        schema:
+          type: string
+          title: Portfolio Id
+      responses:
+        '200':
+          description: Successful Response
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/PortfolioAnalyticsOut'
+        '422':
+          description: Validation Error
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/HTTPValidationError'
+  /api/v1/portfolios/corporate-actions:
+    post:
+      tags:
+      - Paper Trading
+      summary: Record Corporate Action
+      operationId: record_corporate_action_api_v1_portfolios_corporate_actions_post
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/CorporateActionRequest'
+        required: true
+      responses:
+        '201':
+          description: Successful Response
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/CorporateActionOut'
+        '422':
+          description: Validation Error
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/HTTPValidationError'
+      security:
+      - HTTPBearer: []
+  /api/v1/portfolios/corporate-actions/history:
+    get:
+      tags:
+      - Paper Trading
+      summary: List Corporate Actions
+      operationId: list_corporate_actions_api_v1_portfolios_corporate_actions_history_get
+      security:
+      - HTTPBearer: []
+      parameters:
+      - name: instrument_id
+        in: query
+        required: false
+        schema:
+          anyOf:
+          - type: string
+          - type: 'null'
+          title: Instrument Id
+      responses:
+        '200':
+          description: Successful Response
+          content:
+            application/json:
+              schema:
+                type: array
+                items:
+                  $ref: '#/components/schemas/CorporateActionOut'
+                title: Response List Corporate Actions Api V1 Portfolios Corporate
+                  Actions History Get
         '422':
           description: Validation Error
           content:
@@ -1389,6 +1760,29 @@ components:
       - evidence_passage
       - stance
       title: ClaimVerifyRequest
+    ClosePositionRequest:
+      properties:
+        quantity:
+          anyOf:
+          - type: integer
+            maximum: 1000000.0
+            exclusiveMinimum: 0.0
+          - type: 'null'
+          title: Quantity
+        notes:
+          anyOf:
+          - type: string
+            maxLength: 500
+          - type: 'null'
+          title: Notes
+        idempotency_key:
+          anyOf:
+          - type: string
+            maxLength: 128
+          - type: 'null'
+          title: Idempotency Key
+      type: object
+      title: ClosePositionRequest
     ConfirmCompleteRequest:
       properties:
         challenge_token:
@@ -1505,6 +1899,107 @@ components:
       - available_actions
       - disclaimer
       title: ConfirmPrepareResponse
+    CorporateActionOut:
+      properties:
+        action_id:
+          type: string
+          title: Action Id
+        instrument_id:
+          type: string
+          title: Instrument Id
+        ticker:
+          type: string
+          title: Ticker
+        action_type:
+          $ref: '#/components/schemas/CorporateActionType'
+        ratio_or_amount:
+          type: number
+          title: Ratio Or Amount
+        ex_date:
+          type: string
+          format: date-time
+          title: Ex Date
+        notes:
+          anyOf:
+          - type: string
+          - type: 'null'
+          title: Notes
+        applied_at:
+          type: string
+          format: date-time
+          title: Applied At
+      type: object
+      required:
+      - action_id
+      - instrument_id
+      - ticker
+      - action_type
+      - ratio_or_amount
+      - ex_date
+      - applied_at
+      title: CorporateActionOut
+    CorporateActionRequest:
+      properties:
+        instrument_id:
+          type: string
+          title: Instrument Id
+        action_type:
+          $ref: '#/components/schemas/CorporateActionType'
+        ratio_or_amount:
+          type: number
+          exclusiveMinimum: 0.0
+          title: Ratio Or Amount
+        ex_date:
+          anyOf:
+          - type: string
+            format: date-time
+          - type: 'null'
+          title: Ex Date
+        notes:
+          anyOf:
+          - type: string
+            maxLength: 500
+          - type: 'null'
+          title: Notes
+      type: object
+      required:
+      - instrument_id
+      - action_type
+      - ratio_or_amount
+      title: CorporateActionRequest
+    CorporateActionType:
+      type: string
+      enum:
+      - DIVIDEND
+      - SPLIT
+      - BONUS
+      title: CorporateActionType
+    EquityCurvePoint:
+      properties:
+        timestamp:
+          type: string
+          format: date-time
+          title: Timestamp
+        label:
+          type: string
+          title: Label
+        equity_incl_fees:
+          type: number
+          title: Equity Incl Fees
+        equity_excl_fees:
+          type: number
+          title: Equity Excl Fees
+        benchmark_equity:
+          type: number
+          title: Benchmark Equity
+      type: object
+      required:
+      - timestamp
+      - label
+      - equity_incl_fees
+      - equity_excl_fees
+      - benchmark_equity
+      title: EquityCurvePoint
     EvidenceOverviewResponse:
       properties:
         instrument_id:
@@ -1591,6 +2086,14 @@ components:
         expected_return:
           type: number
           title: Expected Return
+        gross_expected_return:
+          type: number
+          title: Gross Expected Return
+          default: 0.0
+        net_expected_return:
+          type: number
+          title: Net Expected Return
+          default: 0.0
         lower_estimate:
           type: number
           title: Lower Estimate
@@ -1603,6 +2106,14 @@ components:
         downside_estimate:
           type: number
           title: Downside Estimate
+        confidence_level:
+          type: number
+          title: Confidence Level
+          default: 0.8
+        confidence_z_score:
+          type: number
+          title: Confidence Z Score
+          default: 1.2816
         forecast_uncertainty:
           type: number
           title: Forecast Uncertainty
@@ -1611,6 +2122,15 @@ components:
           maximum: 1.0
           minimum: 0.0
           title: Probability Positive
+        is_low_confidence:
+          type: boolean
+          title: Is Low Confidence
+          default: false
+        confidence_warnings:
+          items:
+            type: string
+          type: array
+          title: Confidence Warnings
         transaction_cost_assumptions:
           additionalProperties: true
           type: object
@@ -2031,6 +2551,18 @@ components:
         is_calibrated:
           type: boolean
           title: Is Calibrated
+        is_warming_up:
+          type: boolean
+          title: Is Warming Up
+          default: true
+        warming_min_samples:
+          type: integer
+          title: Warming Min Samples
+          default: 5
+        drift_window:
+          type: integer
+          title: Drift Window
+          default: 10
         signals_suspended:
           type: boolean
           title: Signals Suspended
@@ -2058,6 +2590,22 @@ components:
       - suspension_reason
       - evaluated_at
       title: ModelReliabilityResponse
+    OrderStatus:
+      type: string
+      enum:
+      - PENDING
+      - FILLED
+      - CANCELLED
+      - REJECTED
+      title: OrderStatus
+    OrderType:
+      type: string
+      enum:
+      - MARKET
+      - LIMIT
+      - STOP_LOSS
+      - TAKE_PROFIT
+      title: OrderType
     OutcomeEvaluationRequest:
       properties:
         forecast_id:
@@ -2081,6 +2629,118 @@ components:
       - benchmark_return
       - realized_at
       title: OutcomeEvaluationRequest
+    PaperOrderOut:
+      properties:
+        order_id:
+          type: string
+          title: Order Id
+        portfolio_id:
+          type: string
+          title: Portfolio Id
+        instrument_id:
+          type: string
+          title: Instrument Id
+        ticker:
+          type: string
+          title: Ticker
+        side:
+          $ref: '#/components/schemas/TradeSide'
+        order_type:
+          $ref: '#/components/schemas/OrderType'
+        product_type:
+          $ref: '#/components/schemas/ProductType'
+        quantity:
+          type: integer
+          title: Quantity
+        limit_price:
+          anyOf:
+          - type: number
+          - type: 'null'
+          title: Limit Price
+        trigger_price:
+          anyOf:
+          - type: number
+          - type: 'null'
+          title: Trigger Price
+        stop_loss_price:
+          anyOf:
+          - type: number
+          - type: 'null'
+          title: Stop Loss Price
+        take_profit_price:
+          anyOf:
+          - type: number
+          - type: 'null'
+          title: Take Profit Price
+        status:
+          $ref: '#/components/schemas/OrderStatus'
+        queued_reason:
+          anyOf:
+          - type: string
+          - type: 'null'
+          title: Queued Reason
+        signal_id:
+          anyOf:
+          - type: string
+          - type: 'null'
+          title: Signal Id
+        override_confirmed:
+          type: boolean
+          title: Override Confirmed
+          default: false
+        notes:
+          anyOf:
+          - type: string
+          - type: 'null'
+          title: Notes
+        executed_trade_id:
+          anyOf:
+          - type: string
+          - type: 'null'
+          title: Executed Trade Id
+        created_at:
+          type: string
+          format: date-time
+          title: Created At
+        updated_at:
+          type: string
+          format: date-time
+          title: Updated At
+      type: object
+      required:
+      - order_id
+      - portfolio_id
+      - instrument_id
+      - ticker
+      - side
+      - order_type
+      - product_type
+      - quantity
+      - status
+      - created_at
+      - updated_at
+      title: PaperOrderOut
+    PaperOrderSubmitResponse:
+      properties:
+        status:
+          type: string
+          title: Status
+        trade:
+          anyOf:
+          - $ref: '#/components/schemas/PaperTradeOut'
+          - type: 'null'
+        order:
+          anyOf:
+          - $ref: '#/components/schemas/PaperOrderOut'
+          - type: 'null'
+        message:
+          type: string
+          title: Message
+      type: object
+      required:
+      - status
+      - message
+      title: PaperOrderSubmitResponse
     PaperPortfolioOut:
       properties:
         portfolio_id:
@@ -2089,6 +2749,10 @@ components:
         user_id:
           type: string
           title: User Id
+        name:
+          type: string
+          title: Name
+          default: Default Portfolio
         run_scope:
           $ref: '#/components/schemas/RunScope'
         scenario_id:
@@ -2096,6 +2760,9 @@ components:
           - type: string
           - type: 'null'
           title: Scenario Id
+        product_type:
+          $ref: '#/components/schemas/ProductType'
+          default: DELIVERY
         initial_capital:
           type: number
           title: Initial Capital
@@ -2108,11 +2775,56 @@ components:
         drawdown_pct:
           type: number
           title: Drawdown Pct
+        realized_pnl_excl_fees:
+          type: number
+          title: Realized Pnl Excl Fees
+          default: 0.0
+        realized_pnl_incl_fees:
+          type: number
+          title: Realized Pnl Incl Fees
+          default: 0.0
+        unrealized_pnl_excl_fees:
+          type: number
+          title: Unrealized Pnl Excl Fees
+          default: 0.0
+        unrealized_pnl_incl_fees:
+          type: number
+          title: Unrealized Pnl Incl Fees
+          default: 0.0
+        total_fees_paid:
+          type: number
+          title: Total Fees Paid
+          default: 0.0
+        max_position_pct:
+          type: number
+          title: Max Position Pct
+          default: 0.2
+        max_sector_exposure_pct:
+          type: number
+          title: Max Sector Exposure Pct
+          default: 0.35
+        max_positions:
+          type: integer
+          title: Max Positions
+          default: 10
+        daily_loss_limit_pct:
+          type: number
+          title: Daily Loss Limit Pct
+          default: 0.05
+        risk_per_trade_pct:
+          type: number
+          title: Risk Per Trade Pct
+          default: 0.015
         positions:
           items:
             $ref: '#/components/schemas/PaperPositionOut'
           type: array
           title: Positions
+        all_positions_note:
+          type: string
+          title: All Positions Note
+          default: Showing all open positions in this portfolio regardless of selected
+            stock.
         paper_trading_disclaimer:
           type: string
           title: Paper Trading Disclaimer
@@ -2146,12 +2858,79 @@ components:
         average_price:
           type: number
           title: Average Price
+        cost_basis_with_fees:
+          type: number
+          title: Cost Basis With Fees
+          default: 0.0
+        current_price:
+          type: number
+          title: Current Price
+          default: 0.0
         market_value:
           type: number
           title: Market Value
         unrealized_pnl:
           type: number
           title: Unrealized Pnl
+        unrealized_pnl_excl_fees:
+          type: number
+          title: Unrealized Pnl Excl Fees
+          default: 0.0
+        unrealized_pnl_incl_fees:
+          type: number
+          title: Unrealized Pnl Incl Fees
+          default: 0.0
+        return_pct_excl_fees:
+          type: number
+          title: Return Pct Excl Fees
+          default: 0.0
+        return_pct_incl_fees:
+          type: number
+          title: Return Pct Incl Fees
+          default: 0.0
+        stop_loss_price:
+          anyOf:
+          - type: number
+          - type: 'null'
+          title: Stop Loss Price
+        take_profit_price:
+          anyOf:
+          - type: number
+          - type: 'null'
+          title: Take Profit Price
+        distance_to_stop_pct:
+          anyOf:
+          - type: number
+          - type: 'null'
+          title: Distance To Stop Pct
+        distance_to_target_pct:
+          anyOf:
+          - type: number
+          - type: 'null'
+          title: Distance To Target Pct
+        trigger_status:
+          type: string
+          title: Trigger Status
+          default: NONE
+        product_type:
+          $ref: '#/components/schemas/ProductType'
+          default: DELIVERY
+        signal_id:
+          anyOf:
+          - type: string
+          - type: 'null'
+          title: Signal Id
+        forecast_id:
+          anyOf:
+          - type: string
+          - type: 'null'
+          title: Forecast Id
+        opened_at:
+          anyOf:
+          - type: string
+            format: date-time
+          - type: 'null'
+          title: Opened At
       type: object
       required:
       - instrument_id
@@ -2178,6 +2957,9 @@ components:
           title: Ticker
         side:
           $ref: '#/components/schemas/TradeSide'
+        product_type:
+          $ref: '#/components/schemas/ProductType'
+          default: DELIVERY
         requested_quantity:
           type: integer
           title: Requested Quantity
@@ -2201,11 +2983,41 @@ components:
         spread_cost:
           type: number
           title: Spread Cost
+        realized_pnl_gross:
+          anyOf:
+          - type: number
+          - type: 'null'
+          title: Realized Pnl Gross
+        realized_pnl_net:
+          anyOf:
+          - type: number
+          - type: 'null'
+          title: Realized Pnl Net
         rejection_reason:
           anyOf:
           - type: string
           - type: 'null'
           title: Rejection Reason
+        notes:
+          anyOf:
+          - type: string
+          - type: 'null'
+          title: Notes
+        signal_snapshot:
+          anyOf:
+          - additionalProperties: true
+            type: object
+          - type: 'null'
+          title: Signal Snapshot
+        trigger_reason:
+          anyOf:
+          - type: string
+          - type: 'null'
+          title: Trigger Reason
+        override_confirmed:
+          type: boolean
+          title: Override Confirmed
+          default: false
         execution_assumptions:
           additionalProperties: true
           type: object
@@ -2248,21 +3060,56 @@ components:
           exclusiveMinimum: 0.0
           title: Quantity
         order_type:
-          type: string
-          pattern: ^(MARKET|LIMIT)$
-          title: Order Type
+          $ref: '#/components/schemas/OrderType'
           default: MARKET
+        product_type:
+          $ref: '#/components/schemas/ProductType'
+          default: DELIVERY
         limit_price:
           anyOf:
           - type: number
             exclusiveMinimum: 0.0
           - type: 'null'
           title: Limit Price
+        trigger_price:
+          anyOf:
+          - type: number
+            exclusiveMinimum: 0.0
+          - type: 'null'
+          title: Trigger Price
+        stop_loss_price:
+          anyOf:
+          - type: number
+            exclusiveMinimum: 0.0
+          - type: 'null'
+          title: Stop Loss Price
+        take_profit_price:
+          anyOf:
+          - type: number
+            exclusiveMinimum: 0.0
+          - type: 'null'
+          title: Take Profit Price
         signal_id:
           anyOf:
           - type: string
           - type: 'null'
           title: Signal Id
+        override_confirmed:
+          type: boolean
+          title: Override Confirmed
+          default: false
+        notes:
+          anyOf:
+          - type: string
+            maxLength: 500
+          - type: 'null'
+          title: Notes
+        idempotency_key:
+          anyOf:
+          - type: string
+            maxLength: 128
+          - type: 'null'
+          title: Idempotency Key
       type: object
       required:
       - portfolio_id
@@ -2270,6 +3117,154 @@ components:
       - side
       - quantity
       title: PaperTradeRequest
+    PortfolioAnalyticsOut:
+      properties:
+        portfolio_id:
+          type: string
+          title: Portfolio Id
+        initial_capital:
+          type: number
+          title: Initial Capital
+        realized_pnl_excl_fees:
+          type: number
+          title: Realized Pnl Excl Fees
+        realized_pnl_incl_fees:
+          type: number
+          title: Realized Pnl Incl Fees
+        unrealized_pnl_excl_fees:
+          type: number
+          title: Unrealized Pnl Excl Fees
+        unrealized_pnl_incl_fees:
+          type: number
+          title: Unrealized Pnl Incl Fees
+        total_fees_paid:
+          type: number
+          title: Total Fees Paid
+        closed_trades_count:
+          type: integer
+          title: Closed Trades Count
+        win_rate:
+          anyOf:
+          - type: number
+          - type: 'null'
+          title: Win Rate
+        avg_win_excl_fees:
+          anyOf:
+          - type: number
+          - type: 'null'
+          title: Avg Win Excl Fees
+        avg_win_incl_fees:
+          anyOf:
+          - type: number
+          - type: 'null'
+          title: Avg Win Incl Fees
+        avg_loss_excl_fees:
+          anyOf:
+          - type: number
+          - type: 'null'
+          title: Avg Loss Excl Fees
+        avg_loss_incl_fees:
+          anyOf:
+          - type: number
+          - type: 'null'
+          title: Avg Loss Incl Fees
+        max_drawdown_excl_fees:
+          type: number
+          title: Max Drawdown Excl Fees
+        max_drawdown_incl_fees:
+          type: number
+          title: Max Drawdown Incl Fees
+        equity_curve:
+          items:
+            $ref: '#/components/schemas/EquityCurvePoint'
+          type: array
+          title: Equity Curve
+      type: object
+      required:
+      - portfolio_id
+      - initial_capital
+      - realized_pnl_excl_fees
+      - realized_pnl_incl_fees
+      - unrealized_pnl_excl_fees
+      - unrealized_pnl_incl_fees
+      - total_fees_paid
+      - closed_trades_count
+      - max_drawdown_excl_fees
+      - max_drawdown_incl_fees
+      - equity_curve
+      title: PortfolioAnalyticsOut
+    PortfolioCreateRequest:
+      properties:
+        name:
+          type: string
+          maxLength: 100
+          minLength: 2
+          title: Name
+        initial_capital:
+          type: number
+          maximum: 1000000000.0
+          minimum: 1000.0
+          title: Initial Capital
+        product_type:
+          $ref: '#/components/schemas/ProductType'
+          default: DELIVERY
+        max_position_pct:
+          anyOf:
+          - type: number
+            maximum: 1.0
+            exclusiveMinimum: 0.0
+          - type: 'null'
+          title: Max Position Pct
+        max_sector_exposure_pct:
+          anyOf:
+          - type: number
+            maximum: 1.0
+            exclusiveMinimum: 0.0
+          - type: 'null'
+          title: Max Sector Exposure Pct
+        max_positions:
+          anyOf:
+          - type: integer
+            maximum: 200.0
+            minimum: 1.0
+          - type: 'null'
+          title: Max Positions
+        daily_loss_limit_pct:
+          anyOf:
+          - type: number
+            maximum: 1.0
+            exclusiveMinimum: 0.0
+          - type: 'null'
+          title: Daily Loss Limit Pct
+        risk_per_trade_pct:
+          anyOf:
+          - type: number
+            maximum: 0.25
+            exclusiveMinimum: 0.0
+          - type: 'null'
+          title: Risk Per Trade Pct
+      type: object
+      required:
+      - name
+      - initial_capital
+      title: PortfolioCreateRequest
+    PortfolioResetRequest:
+      properties:
+        starting_capital:
+          anyOf:
+          - type: number
+            maximum: 1000000000.0
+            minimum: 1000.0
+          - type: 'null'
+          title: Starting Capital
+      type: object
+      title: PortfolioResetRequest
+    ProductType:
+      type: string
+      enum:
+      - DELIVERY
+      - INTRADAY
+      title: ProductType
     ReturnDefinition:
       type: string
       enum:
@@ -2582,6 +3577,13 @@ components:
           title: Forecast Id
         run_scope:
           $ref: '#/components/schemas/RunScope'
+        forecast_horizon:
+          type: string
+          title: Forecast Horizon
+          default: 30D
+        return_definition:
+          $ref: '#/components/schemas/ReturnDefinition'
+          default: TOTAL_RETURN
         scenario_id:
           anyOf:
           - type: string
@@ -2589,6 +3591,11 @@ components:
           title: Scenario Id
         state:
           $ref: '#/components/schemas/SignalState'
+        allowed_transitions:
+          items:
+            $ref: '#/components/schemas/SignalState'
+          type: array
+          title: Allowed Transitions
         entry_conditions:
           type: string
           title: Entry Conditions
@@ -2601,9 +3608,22 @@ components:
         profit_target:
           type: number
           title: Profit Target
+        profit_target_move_pct:
+          type: number
+          title: Profit Target Move Pct
+          default: 0.0
         risk_threshold:
           type: number
           title: Risk Threshold
+        stop_loss_method:
+          type: string
+          title: Stop Loss Method
+          default: VOLATILITY_STOP
+        risk_reward_ratio:
+          anyOf:
+          - type: number
+          - type: 'null'
+          title: Risk Reward Ratio
         thesis_invalidation:
           type: string
           title: Thesis Invalidation
@@ -2620,6 +3640,23 @@ components:
         estimated_net_return:
           type: number
           title: Estimated Net Return
+        blocker_reasons:
+          items:
+            type: string
+          type: array
+          title: Blocker Reasons
+        is_low_confidence:
+          type: boolean
+          title: Is Low Confidence
+          default: false
+        verified_claim_count:
+          type: integer
+          title: Verified Claim Count
+          default: 0
+        checked_forecast_count:
+          type: integer
+          title: Checked Forecast Count
+          default: 0
         recheck_reason:
           anyOf:
           - type: string
@@ -2853,6 +3890,3 @@ components:
     HTTPBearer:
       type: http
       scheme: bearer
-servers:
-- url: http://localhost:8000
-  description: Local Development Server

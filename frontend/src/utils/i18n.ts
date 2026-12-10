@@ -189,6 +189,14 @@ export interface UiDictionary {
     grossNetReturn: string;
     virtualCapital: string;
     signInPrompt: string;
+    targetMoveLabel: string;
+    lowConfidenceBadge: string;
+    riskRewardLabel: string;
+    blockerHeading: string;
+    grossReturnLabel: string;
+    netReturnLabel: string;
+    estFeesLabel: string;
+    estSlippageLabel: string;
   };
   paperTrading: {
     title: string;
@@ -232,6 +240,33 @@ export interface UiDictionary {
     workspaceSubtitle: string;
     viewChartBtn: string;
     noSignalForStock: string;
+    productType: string;
+    delivery: string;
+    intraday: string;
+    triggerPrice: string;
+    stopLoss: string;
+    takeProfit: string;
+    notes: string;
+    overrideLabel: string;
+    allPositionsNote: string;
+    closeBtn: string;
+    partialSellBtn: string;
+    checkTriggersBtn: string;
+    pendingOrdersLabel: string;
+    cancelOrderBtn: string;
+    exportCsvBtn: string;
+    analyticsHeading: string;
+    realizedPnl: string;
+    unrealizedPnl: string;
+    exclFees: string;
+    inclFees: string;
+    winRate: string;
+    maxDdExclIncl: string;
+    newPortfolioBtn: string;
+    resetPortfolioBtn: string;
+    corpActionsHeading: string;
+    applyCorpActionBtn: string;
+    refVsFill: string;
   };
   rules: {
     heading: string;
@@ -273,6 +308,8 @@ export interface UiDictionary {
     downsideWord: string;
     fallbackBadge: string;
     speakChartBtn: string;
+    confidenceBandFmt: string;
+    grossCentralNote: string;
   };
   evidence: {
     title: string;
@@ -422,6 +459,9 @@ export interface UiDictionary {
     colResource: string;
     colScope: string;
     colHash: string;
+    warmingThresholdFmt: string;
+    driftWindowLabel: string;
+    autoPaperNote: string;
   };
   twoStage: {
     stage1Title: string;
@@ -716,6 +756,14 @@ export const DICTIONARY: Record<AppLanguage, UiDictionary> = {
       grossNetReturn: "Gross / Net Return",
       virtualCapital: "Virtual Capital",
       signInPrompt: "Sign in",
+      targetMoveLabel: "Target move",
+      lowConfidenceBadge: "Low Confidence",
+      riskRewardLabel: "Risk / Reward",
+      blockerHeading: "Why Not Buy Ready Yet",
+      grossReturnLabel: "Expected Gross Return (Forecast)",
+      netReturnLabel: "Expected Net Return (After Est. Fees & Slippage)",
+      estFeesLabel: "Est. Round-Trip Fees & Taxes",
+      estSlippageLabel: "Est. Slippage + Spread",
     },
     paperTrading: {
       title: "Simulated Paper Trading",
@@ -759,6 +807,33 @@ export const DICTIONARY: Record<AppLanguage, UiDictionary> = {
       workspaceSubtitle: "Practice buying and selling NSE stocks with virtual ₹10,00,000 cash. Never uses real money.",
       viewChartBtn: "View Chart & Signal",
       noSignalForStock: "No generated signal yet for this stock. Open Buy / Sell Signals and click Analyze first.",
+      productType: "Product",
+      delivery: "Delivery (CNC)",
+      intraday: "Intraday (MIS)",
+      triggerPrice: "Trigger (₹)",
+      stopLoss: "Stop-Loss (₹)",
+      takeProfit: "Target (₹)",
+      notes: "Trade Note (Optional)",
+      overrideLabel: "Override signal guardrail & place simulated trade anyway",
+      allPositionsNote: "All open positions across this portfolio (independent of selected stock above)",
+      closeBtn: "Close",
+      partialSellBtn: "Partial",
+      checkTriggersBtn: "Check Triggers",
+      pendingOrdersLabel: "Pending / Queued Orders",
+      cancelOrderBtn: "Cancel",
+      exportCsvBtn: "Export CSV",
+      analyticsHeading: "Performance & Risk Analytics",
+      realizedPnl: "Realized P&L",
+      unrealizedPnl: "Unrealized P&L",
+      exclFees: "Excl. fees",
+      inclFees: "Incl. fees",
+      winRate: "Win Rate",
+      maxDdExclIncl: "Max DD (Excl / Incl Fees)",
+      newPortfolioBtn: "New Portfolio",
+      resetPortfolioBtn: "Reset Capital",
+      corpActionsHeading: "Apply Corporate Action",
+      applyCorpActionBtn: "Apply Action",
+      refVsFill: "Ref / Fill",
     },
     rules: {
       heading: "Signal Rules, Invalidation & State Transition",
@@ -800,6 +875,8 @@ export const DICTIONARY: Record<AppLanguage, UiDictionary> = {
       downsideWord: "Downside",
       fallbackBadge: "Cached Snapshot Fallback",
       speakChartBtn: "Speak Chart",
+      confidenceBandFmt: "Interval",
+      grossCentralNote: "Central projection reflects Gross Expected Return before estimated round-trip fees.",
     },
     evidence: {
       title: "Research & Evidence",
@@ -956,6 +1033,9 @@ export const DICTIONARY: Record<AppLanguage, UiDictionary> = {
       colResource: "Resource",
       colScope: "Scope",
       colHash: "Hash",
+      warmingThresholdFmt: "Minimum checked samples",
+      driftWindowLabel: "Drift window",
+      autoPaperNote: "Closed paper trades automatically record Track Record outcomes.",
     },
     twoStage: {
       stage1Title: "Stage 1 Warning — Contradicted or Disputed Claim",
@@ -1444,6 +1524,14 @@ export const DICTIONARY: Record<AppLanguage, UiDictionary> = {
       grossNetReturn: "कुल / शुद्ध रिटर्न",
       virtualCapital: "वर्चुअल पूंजी",
       signInPrompt: "साइन इन करें",
+      targetMoveLabel: "लक्ष्य चाल",
+      lowConfidenceBadge: "कम भरोसा",
+      riskRewardLabel: "जोखिम / लाभ",
+      blockerHeading: "खरीद के लिए अभी क्या रुकावट है",
+      grossReturnLabel: "अनुमानित कुल रिटर्न (पूर्वानुमान)",
+      netReturnLabel: "अनुमानित शुद्ध रिटर्न (शुल्क के बाद)",
+      estFeesLabel: "अनुमानित राउंड-ट्रिप टैक्स व शुल्क",
+      estSlippageLabel: "अनुमानित स्लिपेज व स्प्रेड",
     },
     paperTrading: {
       title: "अभ्यास पेपर ट्रेडिंग (वर्चुअल)",
@@ -1488,6 +1576,33 @@ export const DICTIONARY: Record<AppLanguage, UiDictionary> = {
       workspaceSubtitle: "बिना असली पैसे के जोखिम के ₹10,00,000 वर्चुअल पूंजी से एनएसई शेयर खरीदने और बेचने का अभ्यास करें।",
       viewChartBtn: "चार्ट और संकेत देखें",
       noSignalForStock: "इस शेयर के लिए अभी संकेत नहीं बना है। खरीद / बिक्री संकेत पेज पर विश्लेषण चलाएं।",
+      productType: "प्रकार",
+      delivery: "डिलीवरी (CNC)",
+      intraday: "इंट्राडे (MIS)",
+      triggerPrice: "ट्रिगर (₹)",
+      stopLoss: "स्टॉप-लॉस (₹)",
+      takeProfit: "लक्ष्य (₹)",
+      notes: "ट्रेड नोट (वैकल्पिक)",
+      overrideLabel: "संकेत चेतावनी के बावजूद अभ्यास ऑर्डर लगाएं",
+      allPositionsNote: "इस पोर्टफोलियो की सभी खुली पोज़िशन (ऊपर चुने गए शेयर से स्वतंत्र)",
+      closeBtn: "बंद करें",
+      partialSellBtn: "आंशिक बेचें",
+      checkTriggersBtn: "ट्रिगर जांचें",
+      pendingOrdersLabel: "लंबित / कतार में ऑर्डर",
+      cancelOrderBtn: "रद्द करें",
+      exportCsvBtn: "CSV डाउनलोड",
+      analyticsHeading: "प्रदर्शन एवं जोखिम विश्लेषण",
+      realizedPnl: "वास्तविक लाभ/हानि",
+      unrealizedPnl: "अप्राप्त लाभ/हानि",
+      exclFees: "बिना शुल्क",
+      inclFees: "शुल्क सहित",
+      winRate: "जीत दर",
+      maxDdExclIncl: "अधिकतम गिरावट (बिना/सहित शुल्क)",
+      newPortfolioBtn: "नया पोर्टफोलियो",
+      resetPortfolioBtn: "पूंजी रीसेट करें",
+      corpActionsHeading: "कॉर्पोरेट एक्शन लागू करें",
+      applyCorpActionBtn: "लागू करें",
+      refVsFill: "रेफ / फिल",
     },
     rules: {
       heading: "संकेत नियम और स्थिति बदलाव",
@@ -1529,6 +1644,8 @@ export const DICTIONARY: Record<AppLanguage, UiDictionary> = {
       downsideWord: "गिरावट",
       fallbackBadge: "कैश स्नैपशॉट बैकअप",
       speakChartBtn: "चार्ट सुनें",
+      confidenceBandFmt: "अनुमान सीमा",
+      grossCentralNote: "मुख्य रेखा अनुमानित शुल्क से पहले के कुल रिटर्न पर आधारित है।",
     },
     evidence: {
       title: "शोध एवं प्रमाण",
@@ -1685,6 +1802,9 @@ export const DICTIONARY: Record<AppLanguage, UiDictionary> = {
       colResource: "संसाधन",
       colScope: "प्रकार",
       colHash: "हैश",
+      warmingThresholdFmt: "न्यूनतम जांच संख्या",
+      driftWindowLabel: "भटकाव अवधि",
+      autoPaperNote: "बंद किए गए पेपर ट्रेड अपने आप ट्रैक रिकॉर्ड में दर्ज हो जाते हैं।",
     },
     twoStage: {
       stage1Title: "चरण 1 चेतावनी — विवादित या गलत साबित दावा",

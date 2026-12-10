@@ -112,26 +112,38 @@ export function AuditReliabilityPanel({
         </div>
 
         {reliability ? (
-          <div className="metrics-grid">
-            <div className="metric-tile">
-              <div className="metric-label">{t.audit.evaluated}</div>
-              <div className="metric-value mono">{reliability.evaluated_forecasts}</div>
-            </div>
-            <div className="metric-tile">
-              <div className="metric-label">{t.audit.dirAcc}</div>
-              <div className="metric-value mono">
-                {formatPct(reliability.directional_accuracy, 1)}
+          <div className="stack-sm">
+            <div className="metrics-grid">
+              <div className="metric-tile">
+                <div className="metric-label">{t.audit.evaluated}</div>
+                <div className="metric-value mono">
+                  {reliability.evaluated_forecasts}
+                  {reliability.is_warming_up && reliability.warming_min_samples
+                    ? ` / ${reliability.warming_min_samples}`
+                    : ""}
+                </div>
+              </div>
+              <div className="metric-tile">
+                <div className="metric-label">{t.audit.dirAcc}</div>
+                <div className="metric-value mono">
+                  {formatPct(reliability.directional_accuracy, 1)}
+                </div>
+              </div>
+              <div className="metric-tile">
+                <div className="metric-label">{t.audit.covRate}</div>
+                <div className="metric-value mono">
+                  {formatPct(reliability.interval_coverage_rate, 1)}
+                </div>
+              </div>
+              <div className="metric-tile">
+                <div className="metric-label">{t.audit.driftScore}</div>
+                <div className="metric-value mono">{reliability.drift_score.toFixed(3)}</div>
               </div>
             </div>
-            <div className="metric-tile">
-              <div className="metric-label">{t.audit.covRate}</div>
-              <div className="metric-value mono">
-                {formatPct(reliability.interval_coverage_rate, 1)}
-              </div>
-            </div>
-            <div className="metric-tile">
-              <div className="metric-label">{t.audit.driftScore}</div>
-              <div className="metric-value mono">{reliability.drift_score.toFixed(3)}</div>
+            <div className="small muted">
+              {t.audit.warmingThresholdFmt}: {reliability.warming_min_samples ?? "—"} ·{" "}
+              {t.audit.driftWindowLabel}: {reliability.drift_window ?? "—"} ·{" "}
+              {t.audit.autoPaperNote}
             </div>
           </div>
         ) : null}

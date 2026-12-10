@@ -60,6 +60,10 @@ export type ScanOutcomeStatus =
 export type TradeSide = "BUY" | "SELL";
 export type TradeExecutionStatus = "FILLED" | "PARTIAL_FILL" | "REJECTED";
 export type ScenarioStatus = "ACTIVE" | "INVALIDATED";
+export type ProductType = "DELIVERY" | "INTRADAY";
+export type OrderType = "MARKET" | "LIMIT" | "STOP_LOSS" | "TAKE_PROFIT";
+export type OrderStatus = "PENDING" | "FILLED" | "CANCELLED" | "REJECTED";
+export type CorporateActionType = "DIVIDEND" | "SPLIT" | "BONUS";
 
 export interface ErrorDetail {
   code: string;
@@ -120,6 +124,9 @@ export interface ModelReliabilityResponse {
   benchmark_excess_return: number | null;
   drift_score: number;
   is_calibrated: boolean;
+  is_warming_up?: boolean;
+  warming_min_samples?: number;
+  drift_window?: number;
   signals_suspended: boolean;
   suspension_reason: string | null;
   evaluated_at: string;
@@ -327,12 +334,18 @@ export interface ForecastOut {
   forecast_horizon: string;
   benchmark: string;
   expected_return: number;
+  gross_expected_return?: number;
+  net_expected_return?: number;
   lower_estimate: number;
   central_estimate: number;
   upper_estimate: number;
   downside_estimate: number;
   forecast_uncertainty: number;
+  confidence_level?: number;
+  confidence_z_score?: number;
   probability_positive: number;
+  is_low_confidence?: boolean;
+  confidence_warnings?: string[];
   transaction_cost_assumptions: Record<string, number>;
   evidence_ids: string[];
   market_snapshot_id: string;
@@ -403,17 +416,27 @@ export interface SignalOut {
   forecast_id: string;
   run_scope: RunScope;
   scenario_id: string | null;
+  forecast_horizon?: string;
+  return_definition?: ReturnDefinition;
   state: SignalState;
+  allowed_transitions?: SignalState[];
   entry_conditions: string;
   eligible_entry_min: number;
   eligible_entry_max: number;
   profit_target: number;
+  profit_target_move_pct?: number;
   risk_threshold: number;
+  stop_loss_method?: string;
+  risk_reward_ratio?: number;
   thesis_invalidation: string;
   forecast_expiry: string;
   estimated_quantity: number;
   estimated_gross_return: number;
   estimated_net_return: number;
+  blocker_reasons?: string[];
+  is_low_confidence?: boolean;
+  verified_claim_count?: number;
+  checked_forecast_count?: number;
   recheck_reason: string | null;
   updated_at: string;
 }
@@ -473,20 +496,48 @@ export interface PaperPositionOut {
   sector: string;
   quantity: number;
   average_price: number;
+  cost_basis_with_fees?: number;
+  current_price?: number;
   market_value: number;
   unrealized_pnl: number;
+  unrealized_pnl_excl_fees?: number;
+  unrealized_pnl_incl_fees?: number;
+  return_pct_excl_fees?: number;
+  return_pct_incl_fees?: number;
+  stop_loss_price?: number | null;
+  take_profit_price?: number | null;
+  distance_to_stop_pct?: number | null;
+  distance_to_target_pct?: number | null;
+  trigger_status?: string;
+  product_type?: ProductType;
+  signal_id?: string | null;
+  forecast_id?: string | null;
+  opened_at?: string | null;
 }
 
 export interface PaperPortfolioOut {
   portfolio_id: string;
   user_id: string;
+  name?: string;
   run_scope: RunScope;
   scenario_id: string | null;
+  product_type?: ProductType;
   initial_capital: number;
   available_cash: number;
   total_equity: number;
   drawdown_pct: number;
+  realized_pnl_excl_fees?: number;
+  realized_pnl_incl_fees?: number;
+  unrealized_pnl_excl_fees?: number;
+  unrealized_pnl_incl_fees?: number;
+  total_fees_paid?: number;
+  max_position_pct?: number;
+  max_sector_exposure_pct?: number;
+  max_positions?: number;
+  daily_loss_limit_pct?: number;
+  risk_per_trade_pct?: number;
   positions: PaperPositionOut[];
+  all_positions_note?: string;
   paper_trading_disclaimer: string;
 }
 
@@ -495,9 +546,16 @@ export interface PaperTradeRequest {
   instrument_id: string;
   side: TradeSide;
   quantity: number;
-  order_type: "MARKET" | "LIMIT";
+  order_type: OrderType;
+  product_type?: ProductType;
   limit_price?: number | null;
+  trigger_price?: number | null;
+  stop_loss_price?: number | null;
+  take_profit_price?: number | null;
   signal_id?: string | null;
+  override_confirmed?: boolean;
+  notes?: string | null;
+  idempotency_key?: string | null;
 }
 
 export interface PaperTradeOut {
@@ -506,6 +564,7 @@ export interface PaperTradeOut {
   instrument_id: string;
   ticker: string;
   side: TradeSide;
+  product_type?: ProductType;
   requested_quantity: number;
   executed_quantity: number;
   execution_status: TradeExecutionStatus;
@@ -514,9 +573,112 @@ export interface PaperTradeOut {
   estimated_fees_and_taxes: number;
   slippage_cost: number;
   spread_cost: number;
+  realized_pnl_gross?: number | null;
+  realized_pnl_net?: number | null;
   rejection_reason: string | null;
+  notes?: string | null;
+  signal_snapshot?: Record<string, unknown> | null;
+  trigger_reason?: string | null;
+  override_confirmed?: boolean;
   execution_assumptions: Record<string, unknown>;
   executed_at: string;
+}
+
+export interface PaperOrderOut {
+  order_id: string;
+  portfolio_id: string;
+  instrument_id: string;
+  ticker: string;
+  side: TradeSide;
+  order_type: OrderType;
+  product_type: ProductType;
+  quantity: number;
+  limit_price: number | null;
+  trigger_price: number | null;
+  stop_loss_price: number | null;
+  take_profit_price: number | null;
+  status: OrderStatus;
+  queued_reason: string | null;
+  signal_id: string | null;
+  override_confirmed: boolean;
+  notes: string | null;
+  executed_trade_id: string | null;
+  created_at: string;
+  updated_at: string;
+}
+
+export interface PaperOrderSubmitResponse {
+  status: string;
+  trade: PaperTradeOut | null;
+  order: PaperOrderOut | null;
+  message: string;
+}
+
+export interface ClosePositionRequest {
+  quantity?: number | null;
+  notes?: string | null;
+  idempotency_key?: string | null;
+}
+
+export interface PortfolioCreateRequest {
+  name: string;
+  initial_capital: number;
+  product_type: ProductType;
+  max_position_pct?: number | null;
+  max_sector_exposure_pct?: number | null;
+  max_positions?: number | null;
+  daily_loss_limit_pct?: number | null;
+  risk_per_trade_pct?: number | null;
+}
+
+export interface PortfolioResetRequest {
+  starting_capital?: number | null;
+}
+
+export interface EquityCurvePoint {
+  timestamp: string;
+  label: string;
+  equity_incl_fees: number;
+  equity_excl_fees: number;
+  benchmark_equity: number;
+}
+
+export interface PortfolioAnalyticsOut {
+  portfolio_id: string;
+  initial_capital: number;
+  realized_pnl_excl_fees: number;
+  realized_pnl_incl_fees: number;
+  unrealized_pnl_excl_fees: number;
+  unrealized_pnl_incl_fees: number;
+  total_fees_paid: number;
+  closed_trades_count: number;
+  win_rate: number | null;
+  avg_win_excl_fees: number | null;
+  avg_win_incl_fees: number | null;
+  avg_loss_excl_fees: number | null;
+  avg_loss_incl_fees: number | null;
+  max_drawdown_excl_fees: number;
+  max_drawdown_incl_fees: number;
+  equity_curve: EquityCurvePoint[];
+}
+
+export interface CorporateActionRequest {
+  instrument_id: string;
+  action_type: CorporateActionType;
+  ratio_or_amount: number;
+  ex_date?: string | null;
+  notes?: string | null;
+}
+
+export interface CorporateActionOut {
+  action_id: string;
+  instrument_id: string;
+  ticker: string;
+  action_type: CorporateActionType;
+  ratio_or_amount: number;
+  ex_date: string;
+  notes: string | null;
+  applied_at: string;
 }
 
 export interface AuditEntryOut {

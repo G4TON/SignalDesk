@@ -213,7 +213,14 @@ export function SectionSignals({
       ? forecast.projected_series[forecast.projected_series.length - 1] ?? null
       : null;
 
-  const totalCostPct = forecast?.transaction_cost_assumptions?.total_round_trip_cost_pct ?? null;
+  const feesEstPct = forecast?.transaction_cost_assumptions?.estimated_fees_pct ?? null;
+  const slippagePlusSpreadPct =
+    forecast?.transaction_cost_assumptions
+      ? (forecast.transaction_cost_assumptions.estimated_slippage_pct ?? 0) +
+        (forecast.transaction_cost_assumptions.bid_ask_spread_pct ?? 0)
+      : null;
+  const totalCostPct =
+    forecast?.transaction_cost_assumptions?.total_round_trip_cost_pct ?? null;
   const signalExpired = selectedSignal ? isTimestampExpired(selectedSignal.forecast_expiry) : false;
 
   return (
@@ -511,6 +518,30 @@ export function SectionSignals({
                   </div>
                 ) : null}
 
+                {selectedSignal.is_low_confidence ? (
+                  <div className="banner banner-warning small" role="status">
+                    <AlertTriangle size={15} className="text-warning" aria-hidden="true" />
+                    <span>
+                      <strong>{t.signals.lowConfidenceBadge}:</strong>{" "}
+                      {selectedSignal.verified_claim_count} verified claim(s) ·{" "}
+                      {selectedSignal.checked_forecast_count} checked forecast(s). Strong buy states are capped until confidence thresholds are met.
+                    </span>
+                  </div>
+                ) : null}
+
+                {selectedSignal.blocker_reasons && selectedSignal.blocker_reasons.length > 0 ? (
+                  <div className="banner banner-info small" role="status">
+                    <div>
+                      <strong>{t.signals.blockerHeading}:</strong>
+                      <ul style={{ margin: "4px 0 0 18px", padding: 0 }}>
+                        {selectedSignal.blocker_reasons.map((reason, idx) => (
+                          <li key={idx}>{sanitizeDisplayText(reason)}</li>
+                        ))}
+                      </ul>
+                    </div>
+                  </div>
+                ) : null}
+
                 <div className="hero-strip">
                   <div className="kpi-card">
                     <div className="kpi-label">{t.signals.latestPrice}</div>
@@ -548,7 +579,10 @@ export function SectionSignals({
                       {formatInr(selectedSignal.profit_target)}
                     </div>
                     <div className="kpi-sub">
-                      {t.signals.netEstPrefix} {formatSignedPct(selectedSignal.estimated_net_return)}
+                      {t.signals.targetMoveLabel}:{" "}
+                      {formatSignedPct(selectedSignal.profit_target_move_pct)} ·{" "}
+                      {t.signals.netEstPrefix}:{" "}
+                      {formatSignedPct(selectedSignal.estimated_net_return)}
                     </div>
                   </div>
 
@@ -558,6 +592,8 @@ export function SectionSignals({
                       {formatInr(selectedSignal.risk_threshold)}
                     </div>
                     <div className="kpi-sub">
+                      {t.signals.riskRewardLabel}:{" "}
+                      {selectedSignal.risk_reward_ratio?.toFixed(2) ?? "—"}x ·{" "}
                       {t.signals.downsidePrefix}{" "}
                       {forecast ? formatSignedPct(forecast.downside_estimate) : t.common.noData}
                     </div>
@@ -569,8 +605,15 @@ export function SectionSignals({
                       {formatInteger(selectedSignal.estimated_quantity)} {t.signals.sharesUnit}
                     </div>
                     <div className="kpi-sub">
-                      {t.signals.costsPrefix}{" "}
-                      {totalCostPct !== null ? formatPct(totalCostPct, 2) : t.common.noData}
+                      {t.signals.estFeesLabel}:{" "}
+                      {feesEstPct !== null
+                        ? formatPct(feesEstPct, 2)
+                        : totalCostPct !== null
+                          ? formatPct(totalCostPct, 2)
+                          : t.common.noData}
+                      {slippagePlusSpreadPct !== null
+                        ? ` · Slippage+Spread ~${formatPct(slippagePlusSpreadPct, 2)}`
+                        : ""}
                     </div>
                   </div>
                 </div>
@@ -607,16 +650,15 @@ export function SectionSignals({
                       </div>
                     </div>
                     <div className="metric-tile">
-                      <div className="metric-label">{t.signals.grossNetReturn}</div>
+                      <div className="metric-label">{t.signals.grossReturnLabel}</div>
                       <div className="metric-value small mono">
-                        {formatSignedPct(selectedSignal.estimated_gross_return)} /{" "}
-                        {formatSignedPct(selectedSignal.estimated_net_return)}
+                        {formatSignedPct(selectedSignal.estimated_gross_return)}
                       </div>
                     </div>
                     <div className="metric-tile">
-                      <div className="metric-label">{t.signals.virtualCapital}</div>
+                      <div className="metric-label">{t.signals.netReturnLabel}</div>
                       <div className="metric-value small mono">
-                        {formatInr(1_000_000)}
+                        {formatSignedPct(selectedSignal.estimated_net_return)}
                       </div>
                     </div>
                   </div>
