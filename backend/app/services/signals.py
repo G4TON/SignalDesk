@@ -109,7 +109,7 @@ def create_or_update_signal_from_forecast(
 
     if suspended or snapshot.is_halted or snapshot.circuit_limit_hit:
         state = SignalState.WAIT
-        recheck_reason = suspension_reason or "Market halt or circuit limit active."
+        recheck_reason = suspension_reason or "Trading paused or daily price limit reached."
     elif net_ret >= 0.015 and forecast.probability_positive >= 0.56:
         state = SignalState.BUY_CONDITION_MET
         recheck_reason = None
@@ -132,16 +132,16 @@ def create_or_update_signal_from_forecast(
         user_id=user_id,
         state=state.value,
         entry_conditions=(
-            f"Enter only within ₹{entry_min:,.2f}–₹{entry_max:,.2f} during open market session "
-            f"with no active circuit limit."
+            f"Only practice buying between ₹{entry_min:,.2f}–₹{entry_max:,.2f} while the market is open and trading normally."
+            ""
         ),
         eligible_entry_min=entry_min,
         eligible_entry_max=entry_max,
         profit_target=profit_target,
         risk_threshold=risk_threshold,
         thesis_invalidation=(
-            f"Invalidate thesis if price closes below ₹{risk_threshold:,.2f} or new verified evidence "
-            f"contradicts supporting claims."
+            f"Pause or exit if the price closes below ₹{risk_threshold:,.2f} (safety stop) or new verified news "
+            f"disproves the idea."
         ),
         forecast_expiry=expiry,
         estimated_quantity=est_qty,

@@ -229,12 +229,12 @@ def execute_baseline_scan(
         exclusion_reasons=dict(excluded_reasons),
         data_timestamps=data_timestamps,
         ranking_criteria=(
-            "Baseline-only verified claims, deterministic net total return after fees/spread/slippage, "
-            "with 10% selection-bias shrinkage and downside-adjusted ranking."
+            "Ranked using verified news only, estimated return after taxes & fees, and safety against downside drops."
+            ""
         ),
         risk_summary=(
-            f"Evaluated {analyzed_count}/{total_eligible} instruments; excluded {excluded_count} "
-            f"for status, halt/circuit, liquidity (<{MIN_ADV_LIQUIDITY:,} ADV), or missing verified evidence."
+            f"Checked {analyzed_count}/{total_eligible} stocks; skipped {excluded_count} "
+            f"due to trading pauses, low daily volume (<{MIN_ADV_LIQUIDITY:,} shares), or unverified news."
         ),
         candidates_json=candidates,
         started_at=now,

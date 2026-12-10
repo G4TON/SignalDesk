@@ -150,13 +150,13 @@ def generate_deterministic_forecast(
     )
     if latest_rel and latest_rel.is_calibrated:
         calibration_notice = (
-            f"Historical interval coverage tested at {latest_rel.interval_coverage_rate:.1%} "
-            f"over {latest_rel.evaluated_forecasts} out-of-sample forecast(s)."
+            f"Track record check: Past price ranges were right {latest_rel.interval_coverage_rate:.1%} across {latest_rel.evaluated_forecasts} checked forecast(s)."
+            ""
         )
     else:
         calibration_notice = (
-            "Model uncertainty intervals are uncalibrated analytical estimates; historical out-of-sample "
-            "coverage has not yet reached validation threshold."
+            "Note: Price ranges are math-based estimates — long-term real-world track-record "
+            "checks are still building up."
         )
 
     # Build projected price trajectory points for frontend chart
@@ -193,10 +193,10 @@ def generate_deterministic_forecast(
     llm_prefix = f"{llm_summary} " if isinstance(llm_summary, str) and llm_summary.strip() else ""
     simple_explanation = (
         f"{llm_prefix}For {instrument.company_name} ({instrument.ticker}), our research reviewed {len(claims)} "
-        f"verified claim(s) starting from ₹{effective_start_price:,.2f}. Over {forecast_horizon}, the deterministic "
-        f"model estimates a net {return_definition.value.lower().replace('_', ' ')} of {central_est:+.2%} "
-        f"(after ~{cost_ratio:.2%} estimated fees, taxes, and slippage), with an estimated {prob_positive:.0%} "
-        f"chance of finishing positive and a downside risk bound of {downside_est:+.2%}. "
+        f"checked report(s), starting at ₹{effective_start_price:,.2f}. Over {forecast_horizon}, our estimate is "
+        f"{central_est:+.2%} ({return_definition.value.lower().replace('_', ' ')}) after ~{cost_ratio:.2%} trading fees & taxes, "
+        f"with roughly a {prob_positive:.0%} chance of finishing in profit and a worst-case drop estimate of {downside_est:+.2%}. "
+        ""
         f"This is educational paper-trading research, not investment advice."
     )
 
